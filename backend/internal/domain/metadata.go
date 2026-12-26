@@ -52,17 +52,17 @@ type TravelMetadata struct {
 }
 
 type FlightMetadata struct {
-	Airline             string `json:"airline,omitempty"`
-	FlightNumber        string `json:"flight_number,omitempty"`
-	AircraftType        string `json:"aircraft_type,omitempty"`
-	TailNumber          string `json:"tail_number,omitempty"`
-	OriginIATA          string `json:"origin_iata,omitempty"`
-	DestinationIATA     string `json:"destination_iata,omitempty"`
-	ScheduledDeparture  string `json:"scheduled_departure,omitempty"`
-	ScheduledArrival    string `json:"scheduled_arrival,omitempty"`
-	ActualDeparture     string `json:"actual_departure,omitempty"`
-	ActualArrival       string `json:"actual_arrival,omitempty"`
-	BookingCode         string `json:"booking_code,omitempty"`
+	Airline            string `json:"airline,omitempty"`
+	FlightNumber       string `json:"flight_number,omitempty"`
+	AircraftType       string `json:"aircraft_type,omitempty"`
+	TailNumber         string `json:"tail_number,omitempty"`
+	OriginIATA         string `json:"origin_iata,omitempty"`
+	DestinationIATA    string `json:"destination_iata,omitempty"`
+	ScheduledDeparture string `json:"scheduled_departure,omitempty"`
+	ScheduledArrival   string `json:"scheduled_arrival,omitempty"`
+	ActualDeparture    string `json:"actual_departure,omitempty"`
+	ActualArrival      string `json:"actual_arrival,omitempty"`
+	BookingCode        string `json:"booking_code,omitempty"`
 }
 
 type BookMetadata struct {
@@ -118,9 +118,9 @@ type FitnessMetadata struct {
 	TrailName    string `json:"trail_name,omitempty"`
 	AllTrailsURL string `json:"alltrails_url,omitempty"`
 	// skiing
-	Resort         string `json:"resort,omitempty"`
-	VerticalDropM  *int   `json:"vertical_drop_m,omitempty"`
-	Runs           *int   `json:"runs,omitempty"`
+	Resort        string `json:"resort,omitempty"`
+	VerticalDropM *int   `json:"vertical_drop_m,omitempty"`
+	Runs          *int   `json:"runs,omitempty"`
 	// scuba
 	DiveSite  string   `json:"dive_site,omitempty"`
 	MaxDepthM *float64 `json:"max_depth_m,omitempty"`

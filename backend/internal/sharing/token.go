@@ -10,10 +10,10 @@ import (
 
 // Claims holds the parsed JWT claims for a sharing token.
 type Claims struct {
-	jwt.RegisteredClaims                // ID field = jti (matches sharing_tokens.id)
-	Name             string `json:"name"`
-	Email            string `json:"email"`
-	Visibility       int32  `json:"visibility"` // meridian.v1.Visibility wire value
+	jwt.RegisteredClaims        // ID field = jti (matches sharing_tokens.id)
+	Name                 string `json:"name"`
+	Email                string `json:"email"`
+	Visibility           int32  `json:"visibility"` // meridian.v1.Visibility wire value
 }
 
 // Issue signs a JWT for t using HMAC-HS256. t.ID must already be set and the

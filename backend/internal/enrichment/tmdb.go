@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/rmrobinson/meridian/backend/internal/domain"
 	"go.uber.org/zap"
@@ -55,11 +56,11 @@ type tmdbMovieResponse struct {
 }
 
 type tmdbTVResponse struct {
-	Name            string `json:"name"`
-	FirstAirDate    string `json:"first_air_date"`
-	Overview        string `json:"overview"`
-	PosterPath      string `json:"poster_path"`
-	Networks        []struct {
+	Name         string `json:"name"`
+	FirstAirDate string `json:"first_air_date"`
+	Overview     string `json:"overview"`
+	PosterPath   string `json:"poster_path"`
+	Networks     []struct {
 		Name string `json:"name"`
 	} `json:"networks"`
 	NumberOfSeasons int `json:"number_of_seasons"`
@@ -164,9 +165,9 @@ func (e *TMDBEnricher) enrichMovie(ctx context.Context, event *domain.Event, m *
 
 	// Extract year from release_date.
 	if len(result.ReleaseDate) >= 4 {
-		var year int
-		fmt.Sscanf(result.ReleaseDate[:4], "%d", &year)
-		m.Year = year
+		if year, err := strconv.Atoi(result.ReleaseDate[:4]); err == nil {
+			m.Year = year
+		}
 	}
 
 	// Find director in crew.
@@ -215,9 +216,9 @@ func (e *TMDBEnricher) enrichTV(ctx context.Context, event *domain.Event, m *dom
 	}
 
 	if len(result.FirstAirDate) >= 4 {
-		var year int
-		fmt.Sscanf(result.FirstAirDate[:4], "%d", &year)
-		m.Year = year
+		if year, err := strconv.Atoi(result.FirstAirDate[:4]); err == nil {
+			m.Year = year
+		}
 	}
 	if len(result.Networks) > 0 {
 		m.Network = result.Networks[0].Name

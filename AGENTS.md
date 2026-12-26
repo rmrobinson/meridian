@@ -143,7 +143,13 @@ Backend config is loaded from a YAML file via Viper. See `backend/config.yaml.ex
 
 ## PR / Commit Instructions
 
-- Always ask for explicit approval before running `git commit`. Present a summary of changes and wait for confirmation.
+- Work on a branch and merge through a GitHub pull request. `main` is protected: PRs are squash-merged only, the branch must be up to date, and the `CI` check must pass.
+- The PR title and body become the commit message on `main`. Keep subjects short, imperative, and capitalized.
+- Ask for explicit approval before running `git commit`. Present a summary of changes and wait for confirmation.
+- Never commit agent memory or local agent config (`memory/`, `MEMORY.md`, `.claude/`, `CLAUDE.local.md`) or `.env` files. They are gitignored, and CI fails if any are tracked. Durable project knowledge belongs in this file or `docs/`.
+- `AGENTS.md` is the source of truth for agent guidance; `CLAUDE.md` only imports it.
+- CI is one workflow (`.github/workflows/ci.yml`) that runs only the components a PR touches, then reports a single `CI` check. When adding a job, add it to that job's `needs`. Don't add `on.paths` filters: a skipped workflow never reports its required check.
+- For backend changes, run `make check` in `backend/` before pushing. For MCP, `npm run build && npm test`. For Android, `./gradlew assembleDebug testDebugUnitTest lintDebug`.
 - After any `.proto` change, run `buf lint proto` and `buf format --diff proto` and fix all issues — even if you are not the one who authored the proto change.
 - A pre-commit hook (`scripts/pre-commit`) validates proto files, checks icons, and conditionally runs backend/MCP/web-timeline tests and builds depending on which paths changed. Install it with:
 

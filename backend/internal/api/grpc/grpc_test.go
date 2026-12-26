@@ -955,7 +955,7 @@ func TestCreateEvent_Books_CallsEnricher(t *testing.T) {
 
 	resp, err := env.client.CreateEvent(authCtx(t), &pb.CreateEventRequest{
 		FamilyId: "books", LineKey: "l", Type: pb.EventType_EVENT_TYPE_POINT,
-		Title: "Dune",
+		Title:    "Dune",
 		Metadata: &pb.CreateEventRequest_BookMetadata{BookMetadata: &pb.BookMetadata{Isbn: "9780441013593"}},
 	})
 	if err != nil {
@@ -1019,7 +1019,7 @@ func TestCreateEvent_EnricherFailure_SavesEventAnyway(t *testing.T) {
 	// Enrichment is best-effort: a failure must not block the event from being saved.
 	resp, err := env.client.CreateEvent(authCtx(t), &pb.CreateEventRequest{
 		FamilyId: "books", LineKey: "l", Type: pb.EventType_EVENT_TYPE_POINT,
-		Title: "Dune",
+		Title:    "Dune",
 		Metadata: &pb.CreateEventRequest_BookMetadata{BookMetadata: &pb.BookMetadata{Isbn: "9780441013593"}},
 	})
 	if err != nil {

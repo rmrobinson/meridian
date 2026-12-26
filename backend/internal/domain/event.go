@@ -61,12 +61,12 @@ type Event struct {
 	LocationLng   *float64
 	ExternalURL   *string
 	HeroImageURL  *string
-	Metadata     *string // raw JSON
-	MetadataType *string // e.g. "life", "flight", "fitness"; nil when no metadata
-	Visibility   Visibility
-	SourceService  *string
-	SourceEventID  *string
-	CanonicalID    *string
+	Metadata      *string // raw JSON
+	MetadataType  *string // e.g. "life", "flight", "fitness"; nil when no metadata
+	Visibility    Visibility
+	SourceService *string
+	SourceEventID *string
+	CanonicalID   *string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	DeletedAt     *time.Time

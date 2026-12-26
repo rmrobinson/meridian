@@ -9,9 +9,9 @@ import (
 	"net/http"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
-	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 )
 
 // S3PutObjectAPI is the subset of the S3 client needed for uploads.

@@ -65,7 +65,7 @@ func (d *DB) ReorderPhotos(ctx context.Context, eventID string, orderedIDs []str
 	if err != nil {
 		return fmt.Errorf("beginning transaction: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op once committed
 
 	for i, id := range orderedIDs {
 		res, err := tx.ExecContext(ctx,
