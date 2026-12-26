@@ -25,7 +25,7 @@ npm run serve
 npm run capture-screenshots
 ```
 
-Screenshots are saved to `web-timeline/screenshots/` (not committed to git).
+Screenshots are saved to `web-timeline/screenshots/`. These are committed to git — `day-view.png` and `grid-view.png` are embedded in the root `README.md` — so re-run this after a UI change that affects their appearance.
 
 By default `npm run serve` intercepts `GET /api/timeline` and returns the
 mock fixture at `app/tests/fixtures/mock-timeline.json` — no backend needed.

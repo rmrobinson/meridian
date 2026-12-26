@@ -16,8 +16,44 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const screenshotsDir = resolve(__dirname, 'screenshots');
 
+// Birth date baked into the mock fixture (app/tests/fixtures/mock-timeline.json).
+const MOCK_BIRTH_DATE = '1990-04-12';
+
+// Minimal fake owner-role JWT (unsigned payload only — the mock dev server
+// ignores the Authorization header and the client never verifies the
+// signature, it only decodes the payload for display). Without a token
+// identifying an elevated viewer, the app hides the Subway/Grid view
+// switcher entirely (it's meaningless for an unauthenticated public visitor),
+// which would otherwise make it impossible to capture the grid view.
+// Payload: {"role":"owner"} — same pattern as FRIENDS_TOKEN in grid.spec.js.
+const OWNER_TOKEN =
+  'eyJhbGciOiJIUzI1NiJ9' +
+  '.eyJyb2xlIjoib3duZXIifQ' +
+  '.mocksig';
+
 // Create screenshots directory if it doesn't exist
 mkdirSync(screenshotsDir, { recursive: true });
+
+/**
+ * Scroll the timeline so the given ISO date is centred in the viewport.
+ * Uses the same Y-position formula as main.js (see app/js/lines.js#timeToY).
+ * Mirrors the `scrollToDate` helper in app/tests/integration/desktop.spec.js.
+ */
+async function scrollToDate(page, isoDate) {
+  await page.evaluate(({ targetDate, birthDate }) => {
+    const birth  = new Date(birthDate);
+    const today  = new Date();
+    today.setHours(0, 0, 0, 0);
+    const totalH = Number(document.getElementById('timeline-svg').getAttribute('height'));
+    const ratio  = (today - new Date(targetDate)) / (today - birth);
+    const y      = ratio * totalH;
+    const c      = document.getElementById('timeline-container');
+    c.scrollTop  = Math.max(0, y - c.clientHeight / 2);
+    return new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
+  }, { targetDate: isoDate, birthDate: MOCK_BIRTH_DATE });
+}
 
 (async () => {
   const browser = await chromium.launch();
@@ -26,32 +62,42 @@ mkdirSync(screenshotsDir, { recursive: true });
   });
 
   try {
-    // Try both common ports (3000, 3001)
-    let url = 'http://localhost:3000/';
-    try {
-      console.log('📸 Trying http://localhost:3000...');
-      await page.goto(url, {
-        waitUntil: 'networkidle',
-        timeout: 3000,
-      });
-    } catch {
-      url = 'http://localhost:3001/';
-      console.log('📸 Port 3000 not available, trying http://localhost:3001...');
-      await page.goto(url, {
-        waitUntil: 'networkidle',
-        timeout: 10000,
-      });
+    // Try common dev-server ports in turn. A successful page load isn't
+    // enough to confirm we're on the right app — another process can be
+    // squatting one of these ports — so each candidate is only accepted
+    // once the Meridian timeline SVG actually renders.
+    const candidatePorts = [3000, 3001, 3002];
+    let connected = false;
+    for (const port of candidatePorts) {
+      const url = `http://localhost:${port}/?token=${OWNER_TOKEN}`;
+      console.log(`📸 Trying ${url}...`);
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 3000 });
+        await page.waitForFunction(
+          () => Number(document.getElementById('timeline-svg')?.getAttribute('height')) > 0,
+          { timeout: 5000 },
+        );
+        console.log(`✅ Connected to Meridian at ${url}`);
+        connected = true;
+        break;
+      } catch {
+        console.log(`  ↳ not the Meridian app, or not reachable on port ${port}`);
+      }
     }
-
-    // Wait for the SVG canvas to load (same pattern as the e2e tests)
-    console.log('⏳ Waiting for timeline to render...');
-    await page.waitForFunction(
-      () => Number(document.getElementById('timeline-svg')?.getAttribute('height')) > 0,
-      { timeout: 5000 },
-    );
+    if (!connected) {
+      throw new Error(`Could not find the Meridian dev server on ports ${candidatePorts.join(', ')}. Is \`npm run serve\` running?`);
+    }
 
     // Allow a brief moment for any animations to settle
     await page.waitForTimeout(1000);
+
+    // Scroll to a date range dense with events across most line families
+    // (employment, travel + flights, books, concerts, film/TV, fitness) so
+    // the screenshot actually shows the branching subway map, rather than
+    // the near-empty present day the view loads at by default.
+    console.log('📍 Scrolling to 2023-03-01 (event-dense window)...');
+    await scrollToDate(page, '2023-03-01');
+    await page.waitForTimeout(500);
 
     // Screenshot 1: Day view (subway map)
     const dayViewPath = resolve(screenshotsDir, 'day-view.png');
