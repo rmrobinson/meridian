@@ -646,6 +646,56 @@
       }
     },
     {
+      "id": "evt_fit_003",
+      "family_id": "fitness",
+      "metadata_type": "fitness",
+      "line_key": "fitness",
+      "type": "point",
+      "title": "Half Marathon — Hyde Park",
+      "label": "Half Marathon",
+      "icon": "mdi:run",
+      "date": "2023-01-15",
+      "location": {
+        "label": "London, UK",
+        "lat": 51.5074,
+        "lng": -0.1278
+      },
+      "description": "Winter half marathon through Hyde Park.",
+      "external_url": null,
+      "hero_image_url": null,
+      "photos": [],
+      "metadata": {
+        "activity": "run",
+        "distance_km": 21.1,
+        "duration": "1h 42m"
+      }
+    },
+    {
+      "id": "evt_fit_004",
+      "family_id": "fitness",
+      "metadata_type": "fitness",
+      "line_key": "fitness",
+      "type": "point",
+      "title": "Highland Hike — Ben Nevis",
+      "label": "Ben Nevis",
+      "icon": "mdi:hiking",
+      "date": "2024-07-20",
+      "location": {
+        "label": "Fort William, UK",
+        "lat": 56.7969,
+        "lng": -5.0036
+      },
+      "description": "Summited Ben Nevis during the Scotland road trip.",
+      "external_url": null,
+      "hero_image_url": null,
+      "photos": [],
+      "metadata": {
+        "activity": "hike",
+        "distance_km": 17.2,
+        "elevation_gain_m": 1352
+      }
+    },
+    {
       "id": "evt_flight_001",
       "family_id": "flights",
       "metadata_type": "flight",
