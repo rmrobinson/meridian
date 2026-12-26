@@ -4,7 +4,7 @@ Go gRPC/REST server for Meridian.
 
 ## Prerequisites
 
-- Go 1.22+
+- Go 1.25+
 - [buf](https://buf.build/docs/installation) (for proto generation)
 - `openssl` (for generating secrets)
 - AWS CLI credentials configured if using S3-backed enrichment
@@ -100,7 +100,7 @@ make build
 ## Run
 
 ```bash
-./bin/server -config config.yaml
+./bin/meridiand -config config.yaml
 ```
 
 The server starts a REST API on `rest_port` (default 8080) and a gRPC API on `grpc_port` (default 9090). The SQLite database is created automatically at the path set in `database.path`.

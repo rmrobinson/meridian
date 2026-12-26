@@ -37,7 +37,7 @@ A monorepo containing:
 ## Prerequisites
 
 - [buf](https://buf.build/docs/installation) — `brew install bufbuild/buf/buf`
-- Go 1.23+
+- Go 1.25+
 - Node.js 20+
 - Java 17+ (for Android)
 
@@ -55,6 +55,7 @@ This hook enforces:
 - Proto validation (`buf lint` and `buf format`) on proto changes
 - Icon checks on web-timeline changes
 - Backend tests if backend or proto files changed
+- MCP build if MCP or proto files changed
 - Web-timeline tests if web-timeline or proto files changed
 
 ### 2. Generate proto code
@@ -68,3 +69,7 @@ Generated code is never committed. Run before building any component:
 ## Components
 
 See each component's `README.md` for details.
+
+## License
+
+[MIT](LICENSE)

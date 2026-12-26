@@ -52,7 +52,7 @@ npm start
 
 ## Connecting to Claude
 
-Add the server to your Claude Desktop configuration (`~/.claude/claude_desktop_config.json`):
+Add the server to your Claude Desktop configuration (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 
 ```json
 {
