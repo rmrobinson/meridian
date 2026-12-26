@@ -10,7 +10,10 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned rather than ubuntu-latest: Playwright's browser dependency
+    # installer lags behind new Ubuntu releases (ubuntu-latest moved to
+    # 26.04, which github.com/microsoft/playwright doesn't support yet).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
