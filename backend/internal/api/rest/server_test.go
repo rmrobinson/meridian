@@ -54,7 +54,7 @@ func newTestEnv(t *testing.T) *testEnv {
 
 func testConfig() *config.Config {
 	return &config.Config{
-		Server: config.Server{RESTPort: 8080, GRPCPort: 9090},
+		Server:   config.Server{RESTPort: 8080, GRPCPort: 9090},
 		Database: config.Database{Path: ":memory:"},
 		Auth: config.Auth{
 			JWTSecret: testSecret,

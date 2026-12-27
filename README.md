@@ -37,8 +37,8 @@ A monorepo containing:
 ## Prerequisites
 
 - [buf](https://buf.build/docs/installation) — `brew install bufbuild/buf/buf`
-- Go 1.25+
-- Node.js 20+
+- Go 1.26+
+- Node.js 24+
 - Java 17+ (for Android)
 
 ## Setup

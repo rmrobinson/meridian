@@ -70,12 +70,12 @@ func (s *Server) CreateEvent(ctx context.Context, req *pb.CreateEventRequest) (*
 		Date:          strPtr(req.Date),
 		StartDate:     strPtr(req.StartDate),
 		EndDate:       strPtr(req.EndDate),
-		ExternalURL:  strPtr(req.ExternalUrl),
-		HeroImageURL: strPtr(req.HeroImageUrl),
-		Visibility:   vis,
+		ExternalURL:   strPtr(req.ExternalUrl),
+		HeroImageURL:  strPtr(req.HeroImageUrl),
+		Visibility:    vis,
 		SourceEventID: strPtr(req.SourceEventId),
-		CreatedAt:    now,
-		UpdatedAt:    now,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	meta, metaType := extractCreateMetadata(req)
 	e.Metadata = meta

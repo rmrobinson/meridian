@@ -3,12 +3,13 @@ import { ClientError, Status } from "nice-grpc-common";
 import { EventType, Visibility } from "../../../proto-gen/meridian/v1/timeline.js";
 
 vi.mock("../../client.js", () => ({
-  client: { updateEvent: vi.fn() },
+  client: { getEvent: vi.fn(), updateEvent: vi.fn() },
 }));
 
 import { client } from "../../client.js";
 import { updateEvent } from "../../tools/updateEvent.js";
 
+const mockGetEvent = vi.mocked(client.getEvent);
 const mockUpdateEvent = vi.mocked(client.updateEvent);
 
 const baseResponseEvent = {
@@ -36,40 +37,55 @@ const baseResponseEvent = {
   endIcon: "",
 };
 
+const existingEvent = {
+  ...baseResponseEvent,
+  familyId: "employment",
+  lineKey: "acme",
+  type: EventType.EVENT_TYPE_SPAN,
+  title: "Original",
+  description: "Existing description",
+  startDate: "2020-01-01",
+  location: { label: "HQ", lat: 1, lng: 2 },
+  visibility: Visibility.VISIBILITY_FRIENDS,
+};
+
 describe("updateEvent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetEvent.mockResolvedValue({ event: { ...existingEvent } });
     mockUpdateEvent.mockResolvedValue({ event: { ...baseResponseEvent } });
   });
 
-  it("sends zero-values for all omitted optional fields", async () => {
+  it("preserves existing values for all omitted optional fields", async () => {
     await updateEvent({ id: "evt-1" });
+    expect(mockGetEvent).toHaveBeenCalledWith({ id: "evt-1" });
     expect(mockUpdateEvent).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "evt-1",
-        title: "",
-        date: "",
-        startDate: "",
-        endDate: "",
-        description: "",
-        visibility: Visibility.VISIBILITY_UNSPECIFIED,
-        lineKey: "",
-        parentLineKey: "",
-        externalUrl: "",
-        label: "",
-        icon: "",
+        familyId: "employment",
+        lineKey: "acme",
+        type: EventType.EVENT_TYPE_SPAN,
+        title: "Original",
+        description: "Existing description",
+        startDate: "2020-01-01",
+        location: { label: "HQ", lat: 1, lng: 2 },
+        visibility: Visibility.VISIBILITY_FRIENDS,
       })
     );
   });
 
-  it("always sends type as EVENT_TYPE_UNSPECIFIED and familyId as empty string", async () => {
+  it("overrides only the supplied fields", async () => {
     await updateEvent({ id: "evt-1", title: "New Title" });
     expect(mockUpdateEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: EventType.EVENT_TYPE_UNSPECIFIED,
-        familyId: "",
-      })
+      expect.objectContaining({ title: "New Title", description: "Existing description" })
     );
+  });
+
+  it("returns not found without updating when the event does not exist", async () => {
+    mockGetEvent.mockResolvedValue({ event: undefined });
+    const result = await updateEvent({ id: "missing" });
+    expect(result).toBe("Event missing not found.");
+    expect(mockUpdateEvent).not.toHaveBeenCalled();
   });
 
   it("includes location object when location fields are provided", async () => {
@@ -79,7 +95,8 @@ describe("updateEvent", () => {
     );
   });
 
-  it("sends location as undefined when no location fields are provided", async () => {
+  it("sends location as undefined when neither the caller nor the event has one", async () => {
+    mockGetEvent.mockResolvedValue({ event: { ...existingEvent, location: undefined } });
     await updateEvent({ id: "evt-1" });
     expect(mockUpdateEvent).toHaveBeenCalledWith(
       expect.objectContaining({ location: undefined })

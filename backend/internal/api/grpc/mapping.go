@@ -106,7 +106,6 @@ func protoToEventType(t pb.EventType) domain.EventType {
 	}
 }
 
-
 func visibilityToProto(v domain.Visibility) pb.Visibility {
 	switch v {
 	case domain.VisibilityPublic:

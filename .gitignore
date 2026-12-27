@@ -19,11 +19,7 @@ android/app/build/
 *.aab
 
 # Environment
-.env
 *.env.local
-
-# OS
-.DS_Store
 
 # Test output
 test-results/
@@ -31,7 +27,6 @@ playwright-report/
 
 # Test fixtures
 backend/test-timeline.db
-backend/test-config.yaml
 
 # Generated performance fixture — run `npm run gen-perf-fixture` to recreate
 web-timeline/app/tests/fixtures/perf-timeline.json
@@ -39,5 +34,12 @@ web-timeline/app/tests/fixtures/perf-timeline.json
 # Generated PNG icons — run `npm run build-icons` to recreate
 web-timeline/app/public/icons/
 
-# Claude local config
+# Agent memory and local agent config: never committed (scripts/check-tracked-files.sh)
+/memory/
+MEMORY.md
 .claude/
+CLAUDE.local.md
+
+# Local environment and OS files
+.env
+.DS_Store

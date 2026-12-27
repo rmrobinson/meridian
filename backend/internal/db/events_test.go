@@ -13,15 +13,15 @@ func baseEvent(id string) *domain.Event {
 	now := time.Now().UTC().Truncate(time.Second)
 	date := "2023-06-15"
 	return &domain.Event{
-		ID:        id,
-		FamilyID:  "travel",
-		LineKey:   "travel-japan-2023",
-		Type:      domain.EventTypePoint,
-		Title:     "Japan Trip",
-		Date:      &date,
+		ID:         id,
+		FamilyID:   "travel",
+		LineKey:    "travel-japan-2023",
+		Type:       domain.EventTypePoint,
+		Title:      "Japan Trip",
+		Date:       &date,
 		Visibility: domain.VisibilityPublic,
-		CreatedAt: now,
-		UpdatedAt: now,
+		CreatedAt:  now,
+		UpdatedAt:  now,
 	}
 }
 
