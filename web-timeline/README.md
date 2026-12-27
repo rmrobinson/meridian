@@ -44,6 +44,7 @@ or leave `BACKEND_URL` unset to switch back to the mock fixture.
 ## Tests
 
 ```sh
+npm run lint              # ESLint
 npm test                  # unit tests (Vitest)
 npm run test:e2e          # integration tests (Playwright, requires npm run serve)
 npm run check-icons       # verify all icon IDs in data files have a matching SVG

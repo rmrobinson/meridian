@@ -2,7 +2,6 @@ import { z } from "zod";
 import { client } from "../client.js";
 import { mapGrpcError } from "../errors.js";
 import {
-  EventType,
   Visibility,
   FilmTVType,
   LifeMilestoneType,
