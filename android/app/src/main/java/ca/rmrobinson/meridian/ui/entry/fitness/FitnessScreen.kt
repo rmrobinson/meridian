@@ -388,7 +388,7 @@ private fun ClimbFields(
             value = climbingTypeLabel(uiState.climbingType),
             onValueChange = {},
             readOnly = true,
-            label = { Text("Climbing type") },
+            label = { Text("Climbing type *") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -415,7 +415,7 @@ private fun ClimbFields(
         OutlinedTextField(
             value = uiState.routeName,
             onValueChange = viewModel::setRouteName,
-            label = { Text("Route name (optional)") },
+            label = { Text("Route name *") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -425,7 +425,7 @@ private fun ClimbFields(
         OutlinedTextField(
             value = uiState.problemName,
             onValueChange = viewModel::setProblemName,
-            label = { Text("Problem name (optional)") },
+            label = { Text("Problem name *") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ca.rmrobinson.meridian.domain.usecase.CreateEventUseCase
+import ca.rmrobinson.meridian.util.climbError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -108,6 +109,10 @@ class FitnessEntryViewModel @Inject constructor(
         val s = _uiState.value
         if (s.title.isBlank()) {
             _uiState.update { it.copy(error = "Title is required") }
+            return
+        }
+        climbError(activity, s.climbingType, s.routeName, s.problemName)?.let { error ->
+            _uiState.update { it.copy(error = error) }
             return
         }
 
