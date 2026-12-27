@@ -54,6 +54,7 @@ GOWORK=off go test ./internal/api/grpc/ -run TestEventCRUD -v
 cd web-timeline
 npm install
 npm run serve          # serves on http://localhost:3000 using mock fixture (no backend needed)
+npm run lint           # ESLint (config in eslint.config.js)
 npm test               # Vitest unit tests
 npm run test:e2e       # Playwright integration tests
 npm run check-icons    # verify all referenced SVG icons exist
@@ -65,6 +66,8 @@ npm run check-icons    # verify all referenced SVG icons exist
 cd mcp
 npm install
 npm run build          # regenerates protobuf TS bindings, then tsc
+npm run lint           # ESLint with type-aware rules; run build first
+npm test               # Vitest unit tests
 # Requires BACKEND_GRPC_URL and BEARER_TOKEN environment variables
 ```
 
@@ -149,7 +152,7 @@ Backend config is loaded from a YAML file via Viper. See `backend/config.yaml.ex
 - Never commit agent memory or local agent config (`memory/`, `MEMORY.md`, `.claude/`, `CLAUDE.local.md`) or `.env` files. They are gitignored, and CI fails if any are tracked. Durable project knowledge belongs in this file or `docs/`.
 - `AGENTS.md` is the source of truth for agent guidance; `CLAUDE.md` only imports it.
 - CI is one workflow (`.github/workflows/ci.yml`) that runs only the components a PR touches, then reports a single `CI` check. When adding a job, add it to that job's `needs`. Don't add `on.paths` filters: a skipped workflow never reports its required check.
-- For backend changes, run `make check` in `backend/` before pushing. For MCP, `npm run build && npm test`. For Android, `./gradlew assembleDebug testDebugUnitTest lintDebug`.
+- For backend changes, run `make check` in `backend/` before pushing. For MCP, `npm run build && npm run lint && npm test`. For web-timeline, `npm run lint && npm test && npm run test:e2e`. For Android, `./gradlew assembleDebug testDebugUnitTest lintDebug`.
 - After any `.proto` change, run `buf lint proto` and `buf format --diff proto` and fix all issues — even if you are not the one who authored the proto change.
 - A pre-commit hook (`scripts/pre-commit`) validates proto files, checks icons, and conditionally runs backend/MCP/web-timeline tests and builds depending on which paths changed. Install it with:
 

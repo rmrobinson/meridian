@@ -29,7 +29,6 @@ function rand() {
   return ((_seed >>> 0) / 0xffffffff);
 }
 function randInt(min, max) { return min + Math.floor(rand() * (max - min + 1)); }
-function randItem(arr)     { return arr[Math.floor(rand() * arr.length)]; }
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 
@@ -241,7 +240,6 @@ const FILM_TITLES = [
 // ── Fitness runs (~4/week, single_line) ───────────────────────────────────────
 
 {
-  let runIdx = 0;
   for (const d of dateSeries(addMonths(BIRTH, 12 * 16), 2, 1)) {
     const distKm = (randInt(40, 120) / 10);
     events.push({
@@ -250,14 +248,12 @@ const FILM_TITLES = [
       date: iso(d), icon: 'mdi:run',
       metadata: { activity: 'run', distance_km: distKm },
     });
-    runIdx++;
   }
 }
 
 // ── Fitness — gym sessions (~3/week, single_line, separate from runs) ─────────
 
 {
-  let gymIdx = 0;
   for (const d of dateSeries(addMonths(BIRTH, 12 * 20), 2, 1)) {
     events.push({
       id: nextId('gym'), family_id: 'fitness', line_key: 'fitness',
@@ -265,7 +261,6 @@ const FILM_TITLES = [
       date: iso(d), icon: 'mdi:heart',
       metadata: { activity: 'gym' },
     });
-    gymIdx++;
   }
 }
 

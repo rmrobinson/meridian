@@ -17,7 +17,7 @@
  */
 
 import { fetchTimeline, getTokenFromSearch, getClaimsFromToken } from './api.js';
-import { buildCardContent, buildClusterCardContent } from './cards.js';
+import { buildCardContent } from './cards.js';
 import { clusterPointEvents } from './clusters.js';
 import { preloadIcons } from './icons.js';
 import { CURVE_HEIGHT, timeToY } from './lines.js';

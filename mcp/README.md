@@ -4,7 +4,7 @@ A [Model Context Protocol](https://modelcontextprotocol.io) server that exposes 
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 24+
 - A running Meridian backend (see `backend/README.md`)
 - A valid gRPC write token configured in the backend
 

@@ -44,7 +44,7 @@ async function buildIcons() {
       const darkPngPath = path.join(OUTPUT_DIR, darkPngName);
 
       // Read SVG content
-      let svgContent = fs.readFileSync(svgPath, 'utf8');
+      const svgContent = fs.readFileSync(svgPath, 'utf8');
 
       // For light mode: add fill directly to each path
       const blackSvgContent = svgContent
@@ -86,7 +86,6 @@ async function buildIcons() {
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
-        const a = data[i + 3];
 
         // Calculate brightness (average of RGB)
         const brightness = (r + g + b) / 3;

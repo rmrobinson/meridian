@@ -435,7 +435,7 @@ export function buildClusterCardContent(clusterOrAggregate) {
   const wrap = el('div', `card--${obj.type}`);
 
   // Header with family label (if present) and date range.
-  let headerText = '';
+  let headerText;
   if (obj.type === 'week-cluster') {
     headerText = `Week of ${formatDate(obj.startDate)}`;
   } else if (obj.type === 'aggregate') {
