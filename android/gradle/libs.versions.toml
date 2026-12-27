@@ -1,27 +1,27 @@
 [versions]
-agp = "8.7.0"
-kotlin = "2.0.0"
-ksp = "2.0.0-1.0.24"
-composeBom = "2024.09.01"
-hilt = "2.51.1"
-hiltNavigationCompose = "1.2.0"
-room = "2.6.1"
-grpcKotlin = "1.4.1"
-grpc = "1.64.0"
+agp = "9.5.3"
+kotlin = "2.4.21"
+ksp = "2.3.16"
+composeBom = "2026.12.00"
+hilt = "2.61"
+hiltNavigationCompose = "1.4.0"
+room = "2.8.5"
+grpcKotlin = "1.5.0"
+grpc = "1.86.0"
 protobuf = "3.25.3"
-protobufPlugin = "0.9.4"
-mlkitBarcode = "18.3.0"
+protobufPlugin = "0.10.1"
+mlkitBarcode = "18.3.1"
 camerax = "1.4.2"
 coil = "2.7.0"
 securityCrypto = "1.1.0-alpha06"
-navigationCompose = "2.7.7"
-coreKtx = "1.13.1"
+navigationCompose = "2.10.2"
+coreKtx = "1.20.0"
 lifecycle = "2.8.4"
 activityCompose = "1.9.1"
-coroutines = "1.8.1"
-workManager = "2.9.1"
-hiltWork = "1.2.0"
-healthConnect = "1.1.0-alpha10"
+coroutines = "1.11.0"
+workManager = "2.12.0"
+hiltWork = "1.4.0"
+healthConnect = "1.2.0-alpha06"
 datastore = "1.1.1"
 
 [libraries]
@@ -58,6 +58,7 @@ room-compiler = { group = "androidx.room", name = "room-compiler", version.ref =
 # gRPC + Protobuf (lite — correct for Android; versions match Gradle plugin below)
 grpc-kotlin-stub = { group = "io.grpc", name = "grpc-kotlin-stub", version.ref = "grpcKotlin" }
 grpc-android = { group = "io.grpc", name = "grpc-android", version.ref = "grpc" }
+grpc-stub = { group = "io.grpc", name = "grpc-stub", version.ref = "grpc" }
 grpc-okhttp = { group = "io.grpc", name = "grpc-okhttp", version.ref = "grpc" }
 grpc-protobuf-lite = { group = "io.grpc", name = "grpc-protobuf-lite", version.ref = "grpc" }
 protobuf-javalite = { group = "com.google.protobuf", name = "protobuf-javalite", version.ref = "protobuf" }
