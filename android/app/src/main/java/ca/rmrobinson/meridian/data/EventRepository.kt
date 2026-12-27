@@ -1,6 +1,7 @@
 package ca.rmrobinson.meridian.data
 
 import android.util.Log
+import ca.rmrobinson.meridian.data.healthconnect.ClimbDetails
 import ca.rmrobinson.meridian.data.healthconnect.HealthActivity
 import ca.rmrobinson.meridian.data.local.EventDao
 import ca.rmrobinson.meridian.data.local.EventEntity
@@ -168,14 +169,16 @@ class EventRepository @Inject constructor(
      * 2. Sends CreateEvent gRPC call.
      * 3. On success: patches hc_id back into the server entity's metadataJson, upserts,
      *    and deletes the placeholder. On failure: placeholder stays for retry.
+     *
+     * For climbs, [climb] must satisfy `climbError`, or the backend rejects the event.
      */
-    suspend fun createFromHealthConnect(activity: HealthActivity) {
+    suspend fun createFromHealthConnect(activity: HealthActivity, climb: ClimbDetails = ClimbDetails()) {
         val fitnessActivity = healthExerciseTypeToFitnessActivity(activity.exerciseType)
         val localId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
 
         // Write LOCAL_ONLY placeholder immediately so dedup in hc_event_links is consistent.
-        eventDao.upsert(activity.toLocalEntity(localId, now))
+        eventDao.upsert(activity.toLocalEntity(localId, now, climb))
         // Record the link as IMPORTED immediately so a second sync during the RPC won't
         // re-present this activity to the user.
         hcEventLinkDao.upsert(
@@ -189,7 +192,7 @@ class EventRepository @Inject constructor(
 
         try {
             val serverEvent = remote.createEvent(
-                activity.toCreateRequest(fitnessActivity),
+                activity.toCreateRequest(fitnessActivity, climb),
             ) ?: return
             // Patch hc_id + source into the server entity before saving to Room so the
             // metadata survives subsequent server syncs that would otherwise strip it.

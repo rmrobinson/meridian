@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,9 +58,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import ca.rmrobinson.meridian.data.healthconnect.ClimbDetails
 import ca.rmrobinson.meridian.data.healthconnect.HealthActivity
 import ca.rmrobinson.meridian.data.healthExerciseTypeToFitnessActivity
 import ca.rmrobinson.meridian.data.local.EventEntity
+import meridian.v1.ClimbingType
 import meridian.v1.FitnessActivity
 import java.time.Duration
 import java.time.ZoneId
@@ -133,6 +138,8 @@ fun HealthConnectReviewScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -147,6 +154,7 @@ fun HealthConnectReviewScreen(
                             },
                             onMerge = { viewModel.openMergeSheet(item) },
                             onSkip = { viewModel.skipImmediate(item.activity.healthConnectId) },
+                            onClimbChange = { viewModel.setClimb(item.activity.healthConnectId, it) },
                         )
                     }
                     item {
@@ -197,6 +205,7 @@ private fun ReviewItemCard(
     onImport: () -> Unit,
     onMerge: () -> Unit,
     onSkip: () -> Unit,
+    onClimbChange: (ClimbDetails) -> Unit,
 ) {
     val activity = item.activity
     val fitnessActivity = healthExerciseTypeToFitnessActivity(activity.exerciseType)
@@ -298,6 +307,19 @@ private fun ReviewItemCard(
                 )
             }
 
+            if (item.action == HealthConnectReviewViewModel.ItemAction.IMPORT &&
+                fitnessActivity == FitnessActivity.FITNESS_ACTIVITY_CLIMB
+            ) {
+                ClimbDetailsFields(climb = item.climb, onChange = onClimbChange)
+                item.missingDetail?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
             if (item.action == HealthConnectReviewViewModel.ItemAction.MERGE &&
                 item.mergeTargetId != null
             ) {
@@ -310,6 +332,42 @@ private fun ReviewItemCard(
         }
     }
 }
+
+@Composable
+private fun ClimbDetailsFields(climb: ClimbDetails, onChange: (ClimbDetails) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        climbTypeChoices.forEach { (type, label) ->
+            FilterChip(
+                selected = climb.climbingType == type,
+                onClick = { onChange(climb.copy(climbingType = type)) },
+                label = { Text(label) },
+            )
+        }
+    }
+    when (climb.climbingType) {
+        ClimbingType.CLIMBING_TYPE_SPORT -> OutlinedTextField(
+            value = climb.routeName,
+            onValueChange = { onChange(climb.copy(routeName = it)) },
+            label = { Text("Route name *") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ClimbingType.CLIMBING_TYPE_BOULDERING -> OutlinedTextField(
+            value = climb.problemName,
+            onValueChange = { onChange(climb.copy(problemName = it)) },
+            label = { Text("Problem name *") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        else -> Unit
+    }
+}
+
+private val climbTypeChoices = listOf(
+    ClimbingType.CLIMBING_TYPE_SPORT      to "Sport",
+    ClimbingType.CLIMBING_TYPE_BOULDERING to "Bouldering",
+    ClimbingType.CLIMBING_TYPE_GYM        to "Gym",
+)
 
 @Composable
 private fun MergeCandidatesSheet(
