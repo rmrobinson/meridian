@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { isoWeekYear, isoWeekNumber } from '../../js/grid.js';
 
 // Minimal fake JWT with name + visibility=2 (friends).  The mock dev server
 // ignores the Authorization header and always returns the fixture, so any
@@ -39,13 +40,15 @@ test.describe('Grid — desktop (1280×800)', () => {
 
   // ── Layout ──────────────────────────────────────────────────────────────────
 
-  test('grid renders one .grid-year row per year from birth year to current year', async ({ page }) => {
+  test('grid renders one .grid-year row per ISO week-year from birth to current', async ({ page }) => {
     await activateGridView(page);
 
-    const currentYear = new Date().getFullYear();
-    // Mock fixture birth_date is 1990-04-12.
-    const birthYear = 1990;
-    const expectedYears = currentYear - birthYear + 1;
+    // Rows are ISO week-years (see grid.js), which can differ from the
+    // calendar year for a few days around each year boundary.
+    const currentISOYear = isoWeekYear(new Date());
+    // Mock fixture birth_date is 1990-04-12 — well clear of any ISO year-boundary quirk.
+    const birthISOYear = 1990;
+    const expectedYears = currentISOYear - birthISOYear + 1;
 
     const yearRows = page.locator('.grid-year');
     await expect(yearRows).toHaveCount(expectedYears);
@@ -72,8 +75,11 @@ test.describe('Grid — desktop (1280×800)', () => {
   test('current year row has no cells after the current ISO week', async ({ page }) => {
     await activateGridView(page);
 
-    const currentYear = new Date().getFullYear();
-    const currentYearRow = page.locator(`.grid-year[data-year="${currentYear}"] .grid-row--a`);
+    // Row is the current ISO week-year, not necessarily the calendar year —
+    // see grid.js and the previous test.
+    const currentISOYear = isoWeekYear(new Date());
+    const currentISOWeek = isoWeekNumber(new Date());
+    const currentYearRow = page.locator(`.grid-year[data-year="${currentISOYear}"] .grid-row--a`);
     await expect(currentYearRow).toBeAttached();
 
     // All cells that exist should either have data-week (coloured) or be neutral (pre-birth).
@@ -81,15 +87,6 @@ test.describe('Grid — desktop (1280×800)', () => {
     const allWeekKeys = await currentYearRow
       .locator('.week-cell[data-week]')
       .evaluateAll((cells) => cells.map((c) => c.dataset.week));
-
-    // Compute current ISO week in JS.
-    const currentISOWeek = await page.evaluate(() => {
-      const today = new Date();
-      const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-      d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-      return Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
-    });
 
     for (const key of allWeekKeys) {
       const weekNum = Number(key.split('-W')[1]);
