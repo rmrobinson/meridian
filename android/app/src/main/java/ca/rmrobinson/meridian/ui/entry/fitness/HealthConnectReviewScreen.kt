@@ -1,6 +1,7 @@
 package ca.rmrobinson.meridian.ui.entry.fitness
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
@@ -146,6 +148,7 @@ fun HealthConnectReviewScreen(
                     items(uiState.items, key = { it.activity.healthConnectId }) { item ->
                         ReviewItemCard(
                             item = item,
+                            showMissingDetail = uiState.hasAttemptedConfirm,
                             onImport = {
                                 viewModel.setAction(
                                     item.activity.healthConnectId,
@@ -202,6 +205,7 @@ fun HealthConnectReviewScreen(
 @Composable
 private fun ReviewItemCard(
     item: HealthConnectReviewViewModel.ReviewItem,
+    showMissingDetail: Boolean,
     onImport: () -> Unit,
     onMerge: () -> Unit,
     onSkip: () -> Unit,
@@ -311,12 +315,14 @@ private fun ReviewItemCard(
                 fitnessActivity == FitnessActivity.FITNESS_ACTIVITY_CLIMB
             ) {
                 ClimbDetailsFields(climb = item.climb, onChange = onClimbChange)
-                item.missingDetail?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                if (showMissingDetail) {
+                    item.missingDetail?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
 
@@ -335,7 +341,10 @@ private fun ReviewItemCard(
 
 @Composable
 private fun ClimbDetailsFields(climb: ClimbDetails, onChange: (ClimbDetails) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         climbTypeChoices.forEach { (type, label) ->
             FilterChip(
                 selected = climb.climbingType == type,

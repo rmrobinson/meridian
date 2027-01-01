@@ -59,6 +59,11 @@ class HealthConnectReviewViewModel @Inject constructor(
         val isConfirming: Boolean = false,
         val isDone: Boolean = false,
         val error: String? = null,
+        /** True once the user has tapped "Confirm imports" at least once. Gates when
+         *  per-item [ReviewItem.missingDetail] errors are shown, so they don't appear
+         *  the instant an item is selected, before the user has had a chance to fill
+         *  in its fields. */
+        val hasAttemptedConfirm: Boolean = false,
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -169,12 +174,13 @@ class HealthConnectReviewViewModel @Inject constructor(
     }
 
     /**
-     * Processes all non-NONE items independently. Each item is processed in isolation
-     * so a single failure does not block the others. Items that succeed are removed from
-     * the list; items that fail are marked [ReviewItem.hasError] so the user can retry.
-     * [UiState.isDone] is set only when no failures remain.
-     *
-     * Nothing is processed while an import is missing details the backend requires.
+     * Processes all non-NONE items that have no missing details, independently — each
+     * item is processed in isolation so a single failure does not block the others.
+     * Items that succeed are removed from the list; items that fail are marked
+     * [ReviewItem.hasError] so the user can retry. Items still missing a required
+     * detail (e.g. an unfinished climb) are left untouched and stay in the list — they
+     * don't block processing the rest of the batch. [UiState.isDone] is set only when
+     * no items remain.
      */
     fun confirm() {
         val items = _uiState.value.items.filter { it.action != ItemAction.NONE }
@@ -183,8 +189,15 @@ class HealthConnectReviewViewModel @Inject constructor(
             return
         }
 
-        items.firstNotNullOfOrNull { it.missingDetail }?.let { missing ->
-            _uiState.update { it.copy(error = missing) }
+        _uiState.update { it.copy(hasAttemptedConfirm = true) }
+
+        val blockedIds = items.filter { it.missingDetail != null }
+            .map { it.activity.healthConnectId }
+            .toSet()
+        val ready = items.filter { it.activity.healthConnectId !in blockedIds }
+
+        if (ready.isEmpty()) {
+            _uiState.update { it.copy(error = items.first { it.missingDetail != null }.missingDetail) }
             return
         }
 
@@ -192,7 +205,7 @@ class HealthConnectReviewViewModel @Inject constructor(
         viewModelScope.launch {
             val failed = mutableSetOf<String>()
 
-            for (item in items) {
+            for (item in ready) {
                 try {
                     when (item.action) {
                         ItemAction.IMPORT -> repository.createFromHealthConnect(item.activity, item.climb)
@@ -219,9 +232,12 @@ class HealthConnectReviewViewModel @Inject constructor(
 
             _uiState.update { state ->
                 val updatedItems = state.items
-                    // Remove successfully-processed items (those that had an action and did not fail).
+                    // Remove successfully-processed items; keep everything else:
+                    // unselected items, failures (to retry), and still-blocked imports.
                     .filter { item ->
-                        item.action == ItemAction.NONE || item.activity.healthConnectId in failed
+                        item.action == ItemAction.NONE ||
+                            item.activity.healthConnectId in failed ||
+                            item.activity.healthConnectId in blockedIds
                     }
                     // Mark failed items so the UI can highlight them.
                     .map { item ->
@@ -235,10 +251,10 @@ class HealthConnectReviewViewModel @Inject constructor(
                     isConfirming = false,
                     items = updatedItems,
                     isDone = updatedItems.isEmpty(),
-                    error = if (failed.isNotEmpty()) {
-                        "${failed.size} item(s) failed to process — please retry"
-                    } else {
-                        null
+                    error = when {
+                        failed.isNotEmpty() -> "${failed.size} item(s) failed to process — please retry"
+                        blockedIds.isNotEmpty() -> "${blockedIds.size} item(s) still need details before they can be imported"
+                        else -> null
                     },
                 )
             }
