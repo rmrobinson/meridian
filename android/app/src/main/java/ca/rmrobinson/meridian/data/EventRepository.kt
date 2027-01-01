@@ -168,14 +168,24 @@ class EventRepository @Inject constructor(
      * 1. Writes a LOCAL_ONLY Room placeholder (metadataJson includes hc_id for dedup).
      * 2. Sends CreateEvent gRPC call.
      * 3. On success: patches hc_id back into the server entity's metadataJson, upserts,
-     *    and deletes the placeholder. On failure: placeholder stays for retry.
+     *    and deletes the placeholder. On failure: placeholder stays for retry (picked up
+     *    later by [retryLocalOnly]), and this rethrows so the caller (the HC review
+     *    screen) can tell the user the import didn't go through.
      *
      * For climbs, [climb] must satisfy `climbError`, or the backend rejects the event.
      */
     suspend fun createFromHealthConnect(activity: HealthActivity, climb: ClimbDetails = ClimbDetails()) {
         val fitnessActivity = healthExerciseTypeToFitnessActivity(activity.exerciseType)
-        val localId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
+
+        // Reuse the existing LOCAL_ONLY placeholder's id for this hcId, if a previous
+        // attempt already created one (e.g. a retry after a failed import), instead of
+        // minting a new one — otherwise a retry would orphan the earlier placeholder as
+        // an untracked duplicate row once hc_event_links is repointed at the new id.
+        val localId = hcEventLinkDao.findByHcId(activity.healthConnectId)
+            ?.eventId
+            ?.takeIf { eventDao.getById(it)?.syncState == SyncState.LOCAL_ONLY }
+            ?: UUID.randomUUID().toString()
 
         // Write LOCAL_ONLY placeholder immediately so dedup in hc_event_links is consistent.
         eventDao.upsert(activity.toLocalEntity(localId, now, climb))
@@ -213,13 +223,17 @@ class EventRepository @Inject constructor(
             Log.d(TAG, "createFromHealthConnect: promoted localId=$localId to serverId=${serverEntity.id}")
         } catch (e: Exception) {
             Log.w(TAG, "createFromHealthConnect: gRPC failed for hcId=${activity.healthConnectId}, stays LOCAL_ONLY", e)
+            throw e
         }
     }
 
     /**
      * Merges Health Connect data into an existing fitness event:
      * patches hc_id, source, and any missing distance/elevation into its metadataJson,
-     * writes PENDING_UPDATE, then sends UpdateEvent gRPC call.
+     * writes PENDING_UPDATE, then sends UpdateEvent gRPC call. On failure the local
+     * PENDING_UPDATE write is kept for [retryPendingUpdates] to pick up later, and this
+     * rethrows so the caller (the HC review screen) can tell the user the merge didn't
+     * go through.
      */
     suspend fun mergeHealthConnect(eventId: String, activity: HealthActivity) {
         val entity = eventDao.getById(eventId) ?: return
@@ -245,6 +259,7 @@ class EventRepository @Inject constructor(
             Log.d(TAG, "mergeHealthConnect: synced eventId=$eventId with hcId=${activity.healthConnectId}")
         } catch (e: Exception) {
             Log.w(TAG, "mergeHealthConnect: gRPC failed for eventId=$eventId, stays PENDING_UPDATE", e)
+            throw e
         }
     }
 
