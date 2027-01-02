@@ -1,5 +1,6 @@
 package ca.rmrobinson.meridian.data
 
+import ca.rmrobinson.meridian.data.healthconnect.ClimbDetails
 import ca.rmrobinson.meridian.data.healthconnect.HealthActivity
 import ca.rmrobinson.meridian.data.local.EventEntity
 import ca.rmrobinson.meridian.data.local.LineFamilyEntity
@@ -583,13 +584,33 @@ fun healthExerciseTypeToFitnessActivity(exerciseType: Int): FitnessActivity = wh
 /** Converts meters to km rounded to 2 decimal places. */
 private fun Double.metersToKmRounded(): Double = kotlin.math.round(this / 10.0) / 100.0
 
-/** Builds the metadataJson for a Health Connect activity, including hc_id + source. */
-private fun HealthActivity.buildHcMetadataJson(fitnessActivity: FitnessActivity): String {
-    val meta = FitnessMetadata.newBuilder()
+/** Builds the fitness metadata for a Health Connect activity. [climb] is only used for climbs. */
+private fun HealthActivity.toFitnessMetadata(
+    fitnessActivity: FitnessActivity,
+    climb: ClimbDetails,
+): FitnessMetadata {
+    val builder = FitnessMetadata.newBuilder()
         .setActivity(fitnessActivity)
         .apply { distanceMeters?.let { setDistanceKm(it.metersToKmRounded()) } }
         .apply { elevationGainedMeters?.let { setElevationGainM(it.toInt()) } }
-        .build()
+    if (fitnessActivity == FitnessActivity.FITNESS_ACTIVITY_CLIMB) {
+        builder.setClimbingType(climb.climbingType)
+        // Only send the name that applies, in case the user switched type after typing one.
+        when (climb.climbingType) {
+            ClimbingType.CLIMBING_TYPE_SPORT      -> builder.setRouteName(climb.routeName.trim())
+            ClimbingType.CLIMBING_TYPE_BOULDERING -> builder.setProblemName(climb.problemName.trim())
+            else                                  -> Unit
+        }
+    }
+    return builder.build()
+}
+
+/** Builds the metadataJson for a Health Connect activity, including hc_id + source. */
+private fun HealthActivity.buildHcMetadataJson(
+    fitnessActivity: FitnessActivity,
+    climb: ClimbDetails,
+): String {
+    val meta = toFitnessMetadata(fitnessActivity, climb)
     val obj = JSONObject(SerializableMetadata.Fitness(meta).toJson())
     obj.put("hc_id", healthConnectId)
     obj.put("source", sourcePackageName ?: "health_connect")
@@ -621,24 +642,21 @@ fun HealthActivity.derivedTitle(fitnessActivity: FitnessActivity): String {
  * Builds a [CreateEventRequest] for sending to the gRPC server.
  * The `hc_id` is not included in the proto — it is stored in the local Room entity only.
  */
-fun HealthActivity.toCreateRequest(fitnessActivity: FitnessActivity): CreateEventRequest {
+fun HealthActivity.toCreateRequest(
+    fitnessActivity: FitnessActivity,
+    climb: ClimbDetails = ClimbDetails(),
+): CreateEventRequest {
     val zone = ZoneId.systemDefault()
     val start = startTime.atZone(zone).toLocalDate()
     val end = endTime.atZone(zone).toLocalDate()
     val isPoint = start == end
-
-    val meta = FitnessMetadata.newBuilder()
-        .setActivity(fitnessActivity)
-        .apply { distanceMeters?.let { setDistanceKm(it.metersToKmRounded()) } }
-        .apply { elevationGainedMeters?.let { setElevationGainM(it.toInt()) } }
-        .build()
 
     val builder = CreateEventRequest.newBuilder()
         .setFamilyId("fitness")
         .setLineKey("fitness")
         .setTitle(derivedTitle(fitnessActivity))
         .setVisibility(Visibility.VISIBILITY_PUBLIC)
-        .setFitnessMetadata(meta)
+        .setFitnessMetadata(toFitnessMetadata(fitnessActivity, climb))
 
     if (isPoint) {
         builder.setType(EventType.EVENT_TYPE_POINT).setDate(start.toString())
@@ -656,7 +674,11 @@ fun HealthActivity.toCreateRequest(fitnessActivity: FitnessActivity): CreateEven
  * Unlike `CreateEventRequest.toLocalEntity()`, this includes `hc_id` and `source`
  * in the metadataJson so Room-side deduplication works correctly.
  */
-fun HealthActivity.toLocalEntity(localId: String, now: Long): EventEntity {
+fun HealthActivity.toLocalEntity(
+    localId: String,
+    now: Long,
+    climb: ClimbDetails = ClimbDetails(),
+): EventEntity {
     val fitnessActivity = healthExerciseTypeToFitnessActivity(exerciseType)
     val zone = ZoneId.systemDefault()
     val start = startTime.atZone(zone).toLocalDate()
@@ -678,7 +700,7 @@ fun HealthActivity.toLocalEntity(localId: String, now: Long): EventEntity {
         description = null,
         externalUrl = null,
         heroImageUrl = null,
-        metadataJson = buildHcMetadataJson(fitnessActivity),
+        metadataJson = buildHcMetadataJson(fitnessActivity, climb),
         visibility = Visibility.VISIBILITY_PUBLIC.name,
         syncState = SyncState.LOCAL_ONLY,
         createdAt = now,

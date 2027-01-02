@@ -1,17 +1,24 @@
 /**
  * zoom.js — Zoom level constants and aggregation logic.
  *
- * Three zoom levels, each defined by their pixels-per-day scale:
- *   ZOOM_DAY:   2px/day    (~51 100px total for a 35-year life)
- *   ZOOM_WEEK:  0.55px/day (~14 200px total; uses clustering like day view)
- *   ZOOM_MONTH: 0.25px/day (~6 400px total; uses month-based aggregation)
+ * Three zoom levels, each defined by their pixels-per-day scale. Scaled so
+ * the default (Day) level shows roughly two months in a typical viewport
+ * instead of a full year — at the old 2px/day, an ~800px-tall viewport
+ * showed ~400 days, which left same-month events almost always overlapping.
+ * The side minimap (minimap.js) is what now handles fast year-scale
+ * navigation, so Day/Week/Month no longer need to double as "see
+ * everything" views.
+ *
+ *   ZOOM_DAY:   12px/day  (~153 400px total for a 35-year life)
+ *   ZOOM_WEEK:  3.3px/day (~42 200px total; uses clustering like day view)
+ *   ZOOM_MONTH: 1.5px/day (~19 200px total; uses month-based aggregation)
  *
  * Aggregation functions are pure — no DOM dependency, no side effects.
  */
 
-export const ZOOM_DAY   = 2;      // px per day
-export const ZOOM_WEEK  = 0.55;   // px per day
-export const ZOOM_MONTH = 0.25;   // px per day
+export const ZOOM_DAY   = 12;    // px per day
+export const ZOOM_WEEK  = 3.3;   // px per day
+export const ZOOM_MONTH = 1.5;   // px per day
 
 /**
  * Aggregate point events by (family_id, year-month) bucket.

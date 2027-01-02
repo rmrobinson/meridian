@@ -3,7 +3,6 @@ import { client } from "../client.js";
 import { mapGrpcError } from "../errors.js";
 import {
   Visibility,
-  visibilityFromJSON,
   eventTypeToJSON,
   visibilityToJSON,
 } from "../../proto-gen/meridian/v1/timeline.js";

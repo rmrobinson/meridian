@@ -27,7 +27,7 @@
  *     The card type class (e.g. card--travel) is set on the returned element.
  */
 
-import { isLightMode } from './theme.js';
+import { getIconPath } from './icons.js';
 
 /**
  * Build the content element for the given event.
@@ -435,7 +435,7 @@ export function buildClusterCardContent(clusterOrAggregate) {
   const wrap = el('div', `card--${obj.type}`);
 
   // Header with family label (if present) and date range.
-  let headerText = '';
+  let headerText;
   if (obj.type === 'week-cluster') {
     headerText = `Week of ${formatDate(obj.startDate)}`;
   } else if (obj.type === 'aggregate') {
@@ -480,22 +480,8 @@ export function buildClusterCardContent(clusterOrAggregate) {
         btn.type = 'button';
 
         // Icon + label + date layout.
-        // Priority: icon_png_url (for cards) > non-mdi icon text (emoji) > skip
-        if (evt.icon_png_url) {
-          const iconImg = document.createElement('img');
-          iconImg.className = 'cluster-member-icon';
-          // Use dark variant if dark mode is active
-          const isDarkMode = !isLightMode();
-          iconImg.src = isDarkMode
-            ? evt.icon_png_url.replace('.png', '-dark.png')
-            : evt.icon_png_url;
-          iconImg.alt = '';
-          iconImg.loading = 'lazy';
-          btn.appendChild(iconImg);
-        } else if (evt.icon && !evt.icon.startsWith('mdi:')) {
-          const iconSpan = el('span', 'cluster-member-icon', evt.icon);
-          btn.appendChild(iconSpan);
-        }
+        const memberIcon = buildMemberIcon(evt);
+        if (memberIcon) btn.appendChild(memberIcon);
 
         const titleSpan = el('span', 'cluster-member-label', evt.label ?? evt.title);
         const dateSpan = el('span', 'cluster-member-date', formatDate(evt.date ?? evt.start_date));
@@ -523,22 +509,8 @@ export function buildClusterCardContent(clusterOrAggregate) {
       btn.type = 'button';
 
       // Icon + label + date layout.
-      // Priority: icon_png_url (for cards) > non-mdi icon text (emoji) > skip
-      if (evt.icon_png_url) {
-        const iconImg = document.createElement('img');
-        iconImg.className = 'cluster-member-icon';
-        // Use dark variant if dark mode is active
-        const isDarkMode = !isLightMode();
-        iconImg.src = isDarkMode
-          ? evt.icon_png_url.replace('.png', '-dark.png')
-          : evt.icon_png_url;
-        iconImg.alt = '';
-        iconImg.loading = 'lazy';
-        btn.appendChild(iconImg);
-      } else if (evt.icon && !evt.icon.startsWith('mdi:')) {
-        const iconSpan = el('span', 'cluster-member-icon', evt.icon);
-        btn.appendChild(iconSpan);
-      }
+      const memberIcon = buildMemberIcon(evt);
+      if (memberIcon) btn.appendChild(memberIcon);
 
       const titleSpan = el('span', 'cluster-member-label', evt.label ?? evt.title);
       const dateSpan = el('span', 'cluster-member-date', formatDate(evt.date ?? evt.start_date));
@@ -656,6 +628,36 @@ function el(tag, className, text) {
   node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/**
+ * Build the icon element for a cluster member row, or null if it has none.
+ * Renders mdi: icons as an inline SVG from the same cached path data the
+ * timeline's own station icons use (see icons.js) — not icon_png_url, which
+ * points at a PNG asset web-timeline never generates, so it always 404d.
+ *
+ * @param {object} evt
+ * @returns {Element|null}
+ */
+function buildMemberIcon(evt) {
+  if (evt.icon?.startsWith('mdi:')) {
+    const d = getIconPath(evt.icon);
+    if (!d) return null;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'cluster-member-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'currentColor');
+    svg.appendChild(path);
+    return svg;
+  }
+  if (evt.icon) {
+    return el('span', 'cluster-member-icon', evt.icon);
+  }
+  return null;
 }
 
 /**

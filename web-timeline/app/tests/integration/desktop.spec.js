@@ -85,9 +85,9 @@ test.describe('Desktop — spine and year markers', () => {
 
   test('at least one station dot renders in the initial viewport', async ({ page }) => {
     // The fixture has events in 2023 and earlier; at Day zoom the canvas is
-    // ~26 000px tall, so most events are far below the fold. But birthday
-    // auto-events are generated for every year including recent ones — those
-    // should be near the top and within the initial render window.
+    // well over 100 000px tall, so most events are far below the fold. But
+    // birthday auto-events are generated for every year including recent
+    // ones — those should be near the top and within the initial render window.
     const stations = page.locator('.station');
     await expect(stations.first()).toBeAttached();
   });
@@ -95,13 +95,25 @@ test.describe('Desktop — spine and year markers', () => {
   // ── Trip span ─────────────────────────────────────────────────────────────
 
   /**
-   * Scroll until the Japan trip span (≈2212px) enters the render buffer,
-   * then wait two animation frames so the virtualized sync() call completes.
+   * Scroll until the Japan trip span enters the render buffer, then wait two
+   * animation frames so the virtualized sync() call completes.
+   *
+   * At 12px/day the span sits tens of thousands of pixels down the canvas
+   * (its exact Y drifts with the real "today" used at render time), so scroll
+   * to its Y position the same way scrollToDate() does rather than a fixed
+   * pixel offset.
    */
   async function scrollToTripSpan(page) {
     await page.evaluate(() =>
       new Promise((resolve) => {
-        document.getElementById('timeline-container').scrollTop = 1200;
+        const birth  = new Date('1990-04-12');
+        const today  = new Date();
+        today.setHours(0, 0, 0, 0);
+        const totalH = Number(document.getElementById('timeline-svg').getAttribute('height'));
+        const ratio  = (today - new Date('2023-03-19')) / (today - birth); // trip midpoint
+        const y      = ratio * totalH;
+        const c      = document.getElementById('timeline-container');
+        c.scrollTop  = Math.max(0, y - c.clientHeight / 2);
         // Two rAF ticks: first fires the scroll handler, second lets it finish.
         requestAnimationFrame(() => requestAnimationFrame(resolve));
       }),

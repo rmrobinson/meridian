@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test } from '@playwright/test';
 
 test.describe('Responsive transitions', () => {
   test.fixme('resizing viewport from 1280px to 390px switches card presentation from floating to bottom sheet', async () => {});

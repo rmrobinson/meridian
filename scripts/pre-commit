@@ -55,12 +55,20 @@ if [ "$MCP_CHANGED" -gt 0 ] || [ "$PROTO_CHANGED" -gt 0 ]; then
     echo "✗ MCP build failed"
     exit 1
   fi
+  if ! (cd mcp && npm run lint 2>&1); then
+    echo "✗ MCP lint failed"
+    exit 1
+  fi
   echo "  ✓ MCP build passed"
 fi
 
 # Web-timeline tests (run if web-timeline or proto files changed)
 if [ "$WEB_TIMELINE_CHANGED" -gt 0 ] || [ "$PROTO_CHANGED" -gt 0 ]; then
-  echo "  → Web-timeline or proto files changed, running unit tests..."
+  echo "  → Web-timeline or proto files changed, running lint and unit tests..."
+  if ! (cd web-timeline && npm run lint 2>&1); then
+    echo "✗ Web-timeline lint failed"
+    exit 1
+  fi
   if ! (cd web-timeline && npm test 2>&1); then
     echo "✗ Web-timeline unit tests failed"
     exit 1

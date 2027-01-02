@@ -175,6 +175,8 @@ jobs:
         working-directory: .
         run: ./generate.sh
       - run: npm ci
+      - name: Lint
+        run: npm run lint
       - name: Build and type-check
         run: npm run build
       - name: Test
@@ -198,6 +200,8 @@ jobs:
           cache: npm
           cache-dependency-path: web-timeline/package-lock.json
       - run: npm ci
+      - name: Lint
+        run: npm run lint
       - name: Check icons
         run: npm run check-icons
       - name: Unit tests

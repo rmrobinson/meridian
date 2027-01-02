@@ -55,8 +55,8 @@ This hook enforces:
 - Proto validation (`buf lint` and `buf format`) on proto changes
 - Icon checks on web-timeline changes
 - Backend tests if backend or proto files changed
-- MCP build if MCP or proto files changed
-- Web-timeline tests if web-timeline or proto files changed
+- MCP build and lint if MCP or proto files changed
+- Web-timeline lint and tests if web-timeline or proto files changed
 
 ### 2. Generate proto code
 

@@ -3,6 +3,7 @@ package ca.rmrobinson.meridian.ui.entry.fitness
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ca.rmrobinson.meridian.data.EventRepository
+import ca.rmrobinson.meridian.data.healthconnect.ClimbDetails
 import ca.rmrobinson.meridian.data.healthconnect.HealthActivity
 import ca.rmrobinson.meridian.data.local.EventEntity
 import ca.rmrobinson.meridian.data.local.HcEventLinkDao
@@ -10,6 +11,7 @@ import ca.rmrobinson.meridian.data.local.HcEventLinkEntity
 import ca.rmrobinson.meridian.data.local.HcLinkStatus
 import ca.rmrobinson.meridian.data.healthExerciseTypeToFitnessActivity
 import ca.rmrobinson.meridian.domain.usecase.HealthConnectSyncUseCase
+import ca.rmrobinson.meridian.util.climbError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +35,21 @@ class HealthConnectReviewViewModel @Inject constructor(
         val action: ItemAction = ItemAction.NONE,
         val mergeTargetId: String? = null,
         val hasError: Boolean = false,
-    )
+        val climb: ClimbDetails = ClimbDetails(),
+    ) {
+        /** What the user still has to enter before this can be imported, or null if nothing. */
+        val missingDetail: String?
+            get() = if (action == ItemAction.IMPORT) {
+                climbError(
+                    healthExerciseTypeToFitnessActivity(activity.exerciseType),
+                    climb.climbingType,
+                    climb.routeName,
+                    climb.problemName,
+                )
+            } else {
+                null
+            }
+    }
 
     data class UiState(
         val isLoading: Boolean = true,
@@ -43,6 +59,11 @@ class HealthConnectReviewViewModel @Inject constructor(
         val isConfirming: Boolean = false,
         val isDone: Boolean = false,
         val error: String? = null,
+        /** True once the user has tapped "Confirm imports" at least once. Gates when
+         *  per-item [ReviewItem.missingDetail] errors are shown, so they don't appear
+         *  the instant an item is selected, before the user has had a chance to fill
+         *  in its fields. */
+        val hasAttemptedConfirm: Boolean = false,
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -53,12 +74,16 @@ class HealthConnectReviewViewModel @Inject constructor(
             // replay=1 ensures we get the last emission immediately on collection.
             // Only apply while not in the middle of confirming or done, so that a
             // background re-sync does not overwrite in-progress user selections.
+            // Otherwise keep what the user has already chosen or typed for each activity.
             syncUseCase.pendingActivities.collect { activities ->
                 if (!_uiState.value.isConfirming && !_uiState.value.isDone) {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        val current = state.items.associateBy { it.activity.healthConnectId }
+                        state.copy(
                             isLoading = false,
-                            items = activities.map { a -> ReviewItem(a) },
+                            items = activities.map { a ->
+                                current[a.healthConnectId]?.copy(activity = a) ?: ReviewItem(a)
+                            },
                         )
                     }
                 }
@@ -75,6 +100,16 @@ class HealthConnectReviewViewModel @Inject constructor(
                     } else {
                         item
                     }
+                },
+            )
+        }
+    }
+
+    fun setClimb(hcId: String, climb: ClimbDetails) {
+        _uiState.update { state ->
+            state.copy(
+                items = state.items.map { item ->
+                    if (item.activity.healthConnectId == hcId) item.copy(climb = climb) else item
                 },
             )
         }
@@ -139,10 +174,13 @@ class HealthConnectReviewViewModel @Inject constructor(
     }
 
     /**
-     * Processes all non-NONE items independently. Each item is processed in isolation
-     * so a single failure does not block the others. Items that succeed are removed from
-     * the list; items that fail are marked [ReviewItem.hasError] so the user can retry.
-     * [UiState.isDone] is set only when no failures remain.
+     * Processes all non-NONE items that have no missing details, independently — each
+     * item is processed in isolation so a single failure does not block the others.
+     * Items that succeed are removed from the list; items that fail are marked
+     * [ReviewItem.hasError] so the user can retry. Items still missing a required
+     * detail (e.g. an unfinished climb) are left untouched and stay in the list — they
+     * don't block processing the rest of the batch. [UiState.isDone] is set only when
+     * no items remain.
      */
     fun confirm() {
         val items = _uiState.value.items.filter { it.action != ItemAction.NONE }
@@ -151,14 +189,26 @@ class HealthConnectReviewViewModel @Inject constructor(
             return
         }
 
+        _uiState.update { it.copy(hasAttemptedConfirm = true) }
+
+        val blockedIds = items.filter { it.missingDetail != null }
+            .map { it.activity.healthConnectId }
+            .toSet()
+        val ready = items.filter { it.activity.healthConnectId !in blockedIds }
+
+        if (ready.isEmpty()) {
+            _uiState.update { it.copy(error = items.first { it.missingDetail != null }.missingDetail) }
+            return
+        }
+
         _uiState.update { it.copy(isConfirming = true) }
         viewModelScope.launch {
             val failed = mutableSetOf<String>()
 
-            for (item in items) {
+            for (item in ready) {
                 try {
                     when (item.action) {
-                        ItemAction.IMPORT -> repository.createFromHealthConnect(item.activity)
+                        ItemAction.IMPORT -> repository.createFromHealthConnect(item.activity, item.climb)
                         ItemAction.MERGE -> {
                             val targetId = item.mergeTargetId ?: continue
                             repository.mergeHealthConnect(targetId, item.activity)
@@ -182,9 +232,12 @@ class HealthConnectReviewViewModel @Inject constructor(
 
             _uiState.update { state ->
                 val updatedItems = state.items
-                    // Remove successfully-processed items (those that had an action and did not fail).
+                    // Remove successfully-processed items; keep everything else:
+                    // unselected items, failures (to retry), and still-blocked imports.
                     .filter { item ->
-                        item.action == ItemAction.NONE || item.activity.healthConnectId in failed
+                        item.action == ItemAction.NONE ||
+                            item.activity.healthConnectId in failed ||
+                            item.activity.healthConnectId in blockedIds
                     }
                     // Mark failed items so the UI can highlight them.
                     .map { item ->
@@ -198,10 +251,10 @@ class HealthConnectReviewViewModel @Inject constructor(
                     isConfirming = false,
                     items = updatedItems,
                     isDone = updatedItems.isEmpty(),
-                    error = if (failed.isNotEmpty()) {
-                        "${failed.size} item(s) failed to process — please retry"
-                    } else {
-                        null
+                    error = when {
+                        failed.isNotEmpty() -> "${failed.size} item(s) failed to process — please retry"
+                        blockedIds.isNotEmpty() -> "${blockedIds.size} item(s) still need details before they can be imported"
+                        else -> null
                     },
                 )
             }

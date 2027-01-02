@@ -17,12 +17,13 @@
  */
 
 import { fetchTimeline, getTokenFromSearch, getClaimsFromToken } from './api.js';
-import { buildCardContent, buildClusterCardContent } from './cards.js';
+import { buildCardContent } from './cards.js';
 import { clusterPointEvents } from './clusters.js';
 import { preloadIcons } from './icons.js';
 import { CURVE_HEIGHT, timeToY } from './lines.js';
 import { assignLanes } from './lanes.js';
 import { initTimeline } from './timeline.js';
+import { initMinimap } from './minimap.js';
 import { isLightMode } from './theme.js';
 import {
   ZOOM_DAY, ZOOM_WEEK, ZOOM_MONTH,
@@ -37,6 +38,9 @@ let _data       = null;
 
 /** Controller returned by initTimeline — exposes setRenderObjects. */
 let _controller = null;
+
+/** Controller returned by initMinimap — exposes refresh(). */
+let _minimap = null;
 
 /** Active zoom level — tracked so theme changes can re-render at the same scale. */
 let _pxPerDay   = ZOOM_DAY;
@@ -128,6 +132,12 @@ async function init() {
   const { layout, renderObjects } = buildRenderObjects(_data, ZOOM_DAY);
   setBodyZoom(ZOOM_DAY);
   _controller = initTimeline({ svg, scrollContainer, layout, renderObjects });
+
+  _minimap = initMinimap({
+    container: document.getElementById('timeline-minimap'),
+    scrollContainer,
+    timelineStart: _data.timelineStart,
+  });
 
   // Build the WeekMap once — reused every time Year zoom is activated.
   _weekMap = buildWeekMap(_data, hslColor);
@@ -414,6 +424,36 @@ function buildRenderObjects(data, pxPerDay) {
     });
   }
 
+  // ── Pass 2b — resolve same-day label collisions ───────────────────────────
+  //
+  // A point event whose family has no lane of its own (e.g. film_tv, a
+  // per_event family under the "hobbies" secondary spine) falls back to its
+  // parent's laneOffset (Pass 2 above). A span's departure station is drawn
+  // at that same parentOffset (Pass 1). So a point event and a span start on
+  // the same family tree, on the same day, land on the exact same (laneOffset,
+  // y) — and since labels always sit on the inner, spine-facing side, they
+  // collide there. A span's departure station anchors a visible bezier curve
+  // and carries a real label, so it keeps the inner label; anything else
+  // sharing their spot flips outward instead. Arrival/terminal-only stations
+  // never render a label (see their `label: null` above in Pass 1), so they
+  // don't need — and shouldn't claim — anchor priority here.
+  const stationsByLaneDay = new Map();
+  for (const obj of renderObjects) {
+    if (obj.type !== 'station' || obj.laneOffset === 0 || obj.label == null) continue;
+    const key = `${obj.laneOffset}|${obj.y}`;
+    const anchor = stationsByLaneDay.get(key);
+    if (!anchor) {
+      stationsByLaneDay.set(key, obj);
+      continue;
+    }
+    if (obj.departure && !anchor.departure) {
+      anchor.flipLabel = true;
+      stationsByLaneDay.set(key, obj);
+    } else {
+      obj.flipLabel = true;
+    }
+  }
+
   // ── Pass 3 — Clustering pass (day zoom only) ──────────────────────────────
   //
   // At day and week zoom, group nearby point events on the same line into clusters to
@@ -480,6 +520,7 @@ function setupZoomButtons() {
       // Always rebuild subway map render objects.
       const { layout, renderObjects } = buildRenderObjects(_data, pxPerDay);
       _controller.setRenderObjects(layout, renderObjects);
+      _minimap?.refresh();
     });
   });
 }
@@ -498,6 +539,7 @@ function setupViewButtons() {
   const zoomControlsRow = document.getElementById('zoom-controls-row');
   const svg = document.getElementById('timeline-svg');
   const timelineContainer = document.getElementById('timeline-container');
+  const minimapEl = document.getElementById('timeline-minimap');
 
   buttons.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -515,6 +557,7 @@ function setupViewButtons() {
         _gridContainer.removeAttribute('hidden');
         svg.toggleAttribute('hidden', true);
         zoomControlsRow.toggleAttribute('hidden', true);
+        minimapEl.hidden = true; // grid view already shows the whole life span
         // Adjust zoom-bar height and timeline-container position for single-row header
         zoomBar.style.height = '48px';
         timelineContainer.style.top = '48px';
@@ -524,6 +567,7 @@ function setupViewButtons() {
         // Show subway map and zoom controls, hide grid
         svg.toggleAttribute('hidden', false);
         zoomControlsRow.toggleAttribute('hidden', false);
+        minimapEl.hidden = false;
         _gridContainer.toggleAttribute('hidden', true);
         // Restore zoom-bar height and timeline-container position for two-row header
         zoomBar.style.height = '';
@@ -981,6 +1025,7 @@ window.__timeline_setZoom = function (pxPerDay) {
   // Always rebuild subway render objects.
   const { layout, renderObjects } = buildRenderObjects(_data, pxPerDay);
   _controller.setRenderObjects(layout, renderObjects);
+  _minimap?.refresh();
 };
 
 // ── Theme toggle ──────────────────────────────────────────────────────────────
@@ -1039,6 +1084,7 @@ function rebuildForThemeChange() {
   // Always rebuild subway render objects (even if grid is visible, in case user switches back).
   const { layout, renderObjects } = buildRenderObjects(_data, _pxPerDay);
   _controller.setRenderObjects(layout, renderObjects);
+  _minimap?.refresh();
 }
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
