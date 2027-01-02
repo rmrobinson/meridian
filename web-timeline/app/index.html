@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="css/timeline.css" />
     <link rel="stylesheet" href="css/cards.css" />
     <link rel="stylesheet" href="css/grid.css" />
+    <link rel="stylesheet" href="css/minimap.css" />
     <!-- Apply stored theme before first paint to prevent flash of wrong theme.
          Runs synchronously (no defer/async) so data-theme is set before CSS renders. -->
     <script>
@@ -77,6 +78,9 @@
       <!-- Week grid — shown when Year zoom is active; hidden otherwise -->
       <div id="week-grid-container" hidden aria-label="Life timeline week grid"></div>
     </main>
+
+    <!-- Side scrubber: compact year-ticked navigator (hidden in grid view) -->
+    <nav class="timeline-minimap" id="timeline-minimap" aria-label="Timeline navigator"></nav>
 
     <!-- Detail card overlay (desktop: floating, mobile: bottom sheet) -->
     <aside class="card-overlay" id="card-overlay" hidden aria-live="polite">

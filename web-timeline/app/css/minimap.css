@@ -1,0 +1,116 @@
+/* minimap.css — side scrubber: compact year-ticked navigator + draggable thumb */
+
+.timeline-minimap {
+  position: fixed;
+  top: var(--zoom-bar-height);
+  right: 0;
+  bottom: 0;
+  width: var(--minimap-width);
+  z-index: 60;
+  overflow: visible; /* ticks/labels/callout float left of the strip itself */
+}
+
+.timeline-minimap[hidden] { display: none; }
+
+.minimap-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none; /* dragging scrubs the view; don't let the browser pan/scroll too */
+  background: var(--color-surface); /* a visible rail, not just page background, so it reads as a control */
+  border-left: 1px solid var(--color-border);
+}
+
+.minimap-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.minimap-tick {
+  position: absolute;
+  right: 0;
+  width: 5px;
+  height: 1px;
+  background: var(--color-border-strong);
+}
+
+.minimap-tick--major {
+  width: 9px;
+  background: var(--color-year-label);
+}
+
+.minimap-label {
+  position: absolute;
+  right: calc(var(--minimap-width) + 4px);
+  transform: translateY(-50%);
+  font-size: 9px;
+  line-height: 1;
+  color: var(--color-year-label);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.minimap-thumb {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  min-height: 28px;
+  background: var(--color-spine);
+  border: 1px solid var(--color-spine-border);
+  border-radius: 999px;
+  box-shadow: 0 1px 3px var(--color-shadow);
+  cursor: grab;
+  touch-action: none;
+  color: var(--color-bg); /* grip lines (::after) use currentColor against the amber fill */
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+/* Grip lines — three short bars, the universal "drag handle" affordance —
+   so the thumb doesn't read as a plain scrollbar puck. */
+.minimap-thumb::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.65;
+  border-radius: 1px;
+  box-shadow: 0 -4px 0 currentColor, 0 4px 0 currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.timeline-minimap--active .minimap-thumb,
+.minimap-thumb:hover,
+.minimap-thumb:focus-visible {
+  background: var(--color-station-major);
+  border-color: var(--color-spine-border);
+  box-shadow: 0 2px 6px var(--color-shadow);
+}
+
+.minimap-thumb:active { cursor: grabbing; }
+
+.minimap-callout {
+  position: absolute;
+  right: calc(var(--minimap-width) + 10px);
+  transform: translateY(-50%);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px var(--color-shadow);
+  pointer-events: none;
+}
+
+@media (max-width: 480px) {
+  .minimap-label { font-size: 8px; }
+  .minimap-callout { font-size: 0.75rem; padding: 3px 8px; }
+}

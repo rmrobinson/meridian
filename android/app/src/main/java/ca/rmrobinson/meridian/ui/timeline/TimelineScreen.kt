@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -178,7 +179,7 @@ fun TimelineScreen(
                                     showMarkComplete = uiState.showOpenSpansOnly,
                                     onClick = { onNavigateToEdit(item.event.id) },
                                     onMarkComplete = { viewModel.requestMarkComplete(item.event) },
-                                    onDelete = { viewModel.deleteEvent(item.event) },
+                                    onDelete = { viewModel.requestDelete(item.event) },
                                 )
                             }
                         }
@@ -194,6 +195,26 @@ fun TimelineScreen(
             event = event,
             onDismiss = { viewModel.dismissMarkComplete() },
             onConfirm = { date -> viewModel.confirmMarkComplete(event, date) },
+        )
+    }
+
+    // Delete confirmation — a swipe only requests this, it never deletes by itself,
+    // since a scroll gesture can trigger the swipe by accident.
+    uiState.deleteConfirmEvent?.let { event ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissDeleteConfirm() },
+            title = { Text("Delete this entry?") },
+            text = { Text("\"${event.title}\" will be permanently deleted.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmDelete(event) }) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissDeleteConfirm() }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 
@@ -495,10 +516,12 @@ private fun SwipeableEventCard(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart) {
                 onDelete()
-                true
-            } else {
-                false
             }
+            // Always snap back — a swipe only requests confirmation (see onDelete,
+            // wired to requestDelete()); nothing is removed from the list, and
+            // therefore nothing should visually dismiss, until the user confirms
+            // in the dialog that follows.
+            false
         },
     )
     SwipeToDismissBox(

@@ -7,10 +7,20 @@
  * This is a post-processing step that runs after lane assignment but before
  * rendering. Cluster render objects are inserted into the main render array
  * to be rendered alongside span lines, year markers, etc.
+ *
+ * The actual clustering decision is pixel-based (gapPx = CLUSTER_GAP_DAYS *
+ * pxPerDay — see clusterPointEvents below), so these day-based constants are
+ * tuned against zoom.js's pxPerDay values. zoom.js scales ZOOM_DAY/WEEK/MONTH
+ * up 6x from their original values so the default view shows more detail;
+ * these are scaled back down roughly in step so the resulting pixel gap (the
+ * thing that actually determines visual overlap) stays in the same ballpark
+ * — otherwise the same real-world day gap now spans 6x more pixels and gets
+ * clustered even though there's plenty of room for the icons/labels not to
+ * overlap.
  */
 
-export const CLUSTER_GAP_DAYS = 7;
-export const CLUSTER_MAX_SPAN_DAYS = 14;
+export const CLUSTER_GAP_DAYS = 1; // ≈12px gap at Day zoom (was 14px before the 6x scale bump)
+export const CLUSTER_MAX_SPAN_DAYS = 2; // ≈24px max span at Day zoom (was 28px before)
 
 /**
  * Group point station render objects into clusters per line.

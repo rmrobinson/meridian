@@ -14,6 +14,7 @@
 :root {
   /* Layout */
   --zoom-bar-height: 96px;  /* Two rows: 48px each */
+  --minimap-width:   18px;  /* Side scrubber strip; see minimap.css */
 
   /* Backgrounds */
   --color-bg:      #0d0d0d;
@@ -408,6 +409,16 @@ html, body {
   overflow-y: scroll;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
+  /* The minimap (minimap.css) is the intended scroll control and sits in the
+     same screen real estate as the native scrollbar — showing both is
+     confusing and on some platforms the native one wins the pointer, so
+     scrolling still works (wheel/trackpad/keyboard), only its own control is hidden. */
+  scrollbar-width: none;     /* Firefox */
+  -ms-overflow-style: none;  /* legacy Edge/IE */
+}
+
+.timeline-container::-webkit-scrollbar {
+  display: none; /* Chromium/Safari */
 }
 
 .timeline-svg {
@@ -432,6 +443,10 @@ html, body {
 /* Breakpoints */
 
 @media (max-width: 480px) {
+  :root {
+    --minimap-width: 12px;  /* Narrower on mobile to leave more room for content */
+  }
+
   /* Mobile: bottom sheet */
   .card-overlay {
     display: flex;

@@ -80,6 +80,10 @@ export function buildStation(obj, spineX) {
   // Always beside the dot on the outer side. The dot is never hidden — the
   // icon complements it at all zoom levels.
   // Departure/arrival station icons are suppressed at ZOOM_MONTH/YEAR via CSS.
+  const outerEdgeX = isRight
+    ? cx_abs + dotR + ICON_GAP + (iconPath ? ICON_SIZE : 0)
+    : cx_abs - dotR - ICON_GAP - (iconPath ? ICON_SIZE : 0);
+
   if (iconPath) {
     const besideX = isRight
       ? cx_abs + dotR + ICON_GAP
@@ -90,18 +94,24 @@ export function buildStation(obj, spineX) {
   }
 
   // ── Label ─────────────────────────────────────────────────────────────────
-  // Inner side (between dot and spine). Visibility at compressed zooms via CSS.
+  // Inner side (between dot and spine) by default. Visibility at compressed
+  // zooms via CSS. flipLabel (set in main.js when another station lands on
+  // the same day and lane — e.g. a point event that falls back to its
+  // parent's spine coinciding with that spine's own departure station) moves
+  // the label to the outer side instead, past any icon, so the two don't overlap.
   if (label) {
     const LABEL_GAP = 6;
-    const labelX = isRight
-      ? cx_abs - dotR - LABEL_GAP
-      : cx_abs + dotR + LABEL_GAP;
+    const flip = obj.flipLabel === true;
+    const textOnRight = flip ? !isRight : isRight; // which side of x the text falls on
+    const labelX = flip
+      ? (isRight ? outerEdgeX + LABEL_GAP : outerEdgeX - LABEL_GAP)
+      : (isRight ? cx_abs - dotR - LABEL_GAP : cx_abs + dotR + LABEL_GAP);
 
     const text = svgEl('text');
     text.setAttribute('class', 'station-label');
     text.setAttribute('x',                 String(labelX));
     text.setAttribute('y',                 String(y));
-    text.setAttribute('text-anchor',       isRight ? 'end' : 'start');
+    text.setAttribute('text-anchor',       textOnRight ? 'end' : 'start');
     text.setAttribute('dominant-baseline', 'middle');
     text.textContent = label;
 
@@ -113,7 +123,7 @@ export function buildStation(obj, spineX) {
     const bgRx = 3;
     const bg = svgEl('rect');
     bg.setAttribute('class', 'station-label-bg');
-    bg.setAttribute('x', String(isRight ? labelX - textWidthEst : labelX));
+    bg.setAttribute('x', String(textOnRight ? labelX - textWidthEst : labelX));
     bg.setAttribute('y', String(y - bgHeight / 2));
     bg.setAttribute('width', String(textWidthEst));
     bg.setAttribute('height', String(bgHeight));
