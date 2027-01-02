@@ -38,6 +38,10 @@ data class TimelineUiState(
     val error: String? = null,
     /** Event awaiting mark-complete in the bottom sheet, null = sheet hidden. */
     val markCompleteEvent: EventEntity? = null,
+    /** Event awaiting delete confirmation, null = dialog hidden. Swiping a row only
+     *  sets this — it never deletes by itself, since a scroll gesture can trigger the
+     *  swipe by accident. */
+    val deleteConfirmEvent: EventEntity? = null,
 )
 
 private const val TAG = "TimelineViewModel"
@@ -55,6 +59,12 @@ class TimelineViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     private val _showOpenSpansOnly = MutableStateFlow(false)
     private val _markCompleteEvent = MutableStateFlow<EventEntity?>(null)
+    private val _deleteConfirmEvent = MutableStateFlow<EventEntity?>(null)
+
+    // Bundled so the top-level combine() below stays within Kotlin's typed combine(5) limit.
+    private val _dialogState = combine(_markCompleteEvent, _deleteConfirmEvent) { markEvent, deleteEvent ->
+        markEvent to deleteEvent
+    }
 
     // Combine the event list + families into a partial state, then merge the
     // remaining scalar flows to stay within the typed combine(5) limit.
@@ -72,9 +82,9 @@ class TimelineViewModel @Inject constructor(
         _eventsAndFamilies,
         _syncState,
         _error,
-        _markCompleteEvent,
+        _dialogState,
         networkMonitor.isOnline,
-    ) { (events, families, openOnly), syncing, error, markEvent, isOnline ->
+    ) { (events, families, openOnly), syncing, error, (markEvent, deleteEvent), isOnline ->
         TimelineUiState(
             isSyncing = syncing,
             isOffline = !isOnline,
@@ -83,6 +93,7 @@ class TimelineViewModel @Inject constructor(
             lineFamilies = families.associateBy { it.id },
             error = error,
             markCompleteEvent = markEvent,
+            deleteConfirmEvent = deleteEvent,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -152,7 +163,17 @@ class TimelineViewModel @Inject constructor(
         }
     }
 
-    fun deleteEvent(event: EventEntity) {
+    /** A swipe only gets here — it requests confirmation, it never deletes by itself. */
+    fun requestDelete(event: EventEntity) {
+        _deleteConfirmEvent.update { event }
+    }
+
+    fun dismissDeleteConfirm() {
+        _deleteConfirmEvent.update { null }
+    }
+
+    fun confirmDelete(event: EventEntity) {
+        _deleteConfirmEvent.update { null }
         viewModelScope.launch {
             Log.d(TAG, "deleteEvent: id=${event.id}")
             try {
