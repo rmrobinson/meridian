@@ -4,7 +4,10 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-enum class SyncState { LOCAL_ONLY, SYNCED, PENDING_UPDATE }
+enum class SyncState { LOCAL_ONLY, SYNCED, PENDING_UPDATE, REJECTED }
+
+/** True for rows the server has never accepted — nothing to delete or update remotely yet. */
+fun SyncState.isUnsynced(): Boolean = this == SyncState.LOCAL_ONLY || this == SyncState.REJECTED
 
 @Entity(tableName = "events")
 data class EventEntity(
@@ -25,6 +28,7 @@ data class EventEntity(
     @ColumnInfo(name = "metadata_json") val metadataJson: String,
     @ColumnInfo(name = "visibility") val visibility: String,
     @ColumnInfo(name = "sync_state") val syncState: SyncState,
+    @ColumnInfo(name = "sync_error") val syncError: String? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )

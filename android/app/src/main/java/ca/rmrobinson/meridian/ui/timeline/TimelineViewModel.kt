@@ -7,6 +7,7 @@ import ca.rmrobinson.meridian.data.EventRepository
 import ca.rmrobinson.meridian.data.local.EventEntity
 import ca.rmrobinson.meridian.data.local.LineFamilyEntity
 import ca.rmrobinson.meridian.data.local.SyncState
+import ca.rmrobinson.meridian.data.local.isUnsynced
 import ca.rmrobinson.meridian.data.toUpdateRequest
 import ca.rmrobinson.meridian.domain.usecase.DeleteEventUseCase
 import ca.rmrobinson.meridian.domain.usecase.SyncEventsUseCase
@@ -145,19 +146,31 @@ class TimelineViewModel @Inject constructor(
 
     fun confirmMarkComplete(event: EventEntity, endDate: String) {
         _markCompleteEvent.update { null }
+        val wasUnsynced = event.syncState.isUnsynced()
         viewModelScope.launch {
-            // Optimistic local write first so the UI updates immediately
+            // Optimistic local write first so the UI updates immediately. The server has never
+            // seen a LOCAL_ONLY or REJECTED event, so it must go through CreateEvent, not
+            // UpdateEvent — keep its sync state as-is rather than marking it PENDING_UPDATE.
             val optimistic = event.copy(
                 endDate = endDate,
-                syncState = SyncState.PENDING_UPDATE,
+                syncState = if (wasUnsynced) event.syncState else SyncState.PENDING_UPDATE,
+                syncError = null,
                 updatedAt = System.currentTimeMillis(),
             )
             repository.saveLocal(optimistic)
             try {
-                updateEventUseCase(event.toUpdateRequest(newEndDate = endDate))
+                if (wasUnsynced) {
+                    repository.pushLocalOnly(optimistic)
+                } else {
+                    updateEventUseCase(event.toUpdateRequest(newEndDate = endDate))
+                }
             } catch (e: Exception) {
-                // Roll back to the pre-update state on failure
-                repository.saveLocal(event)
+                if (!wasUnsynced) {
+                    // Roll back to the pre-update state on failure. For the unsynced path,
+                    // pushLocalOnly already persisted the correct REJECTED/LOCAL_ONLY state
+                    // with this edit kept, matching the edit screen's "keep the edits" behavior.
+                    repository.saveLocal(event)
+                }
                 _error.update { e.message ?: "Update failed" }
             }
         }
