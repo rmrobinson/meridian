@@ -43,7 +43,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -512,21 +511,13 @@ private fun SwipeableEventCard(
     onMarkComplete: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                onDelete()
-            }
-            // Always snap back — a swipe only requests confirmation (see onDelete,
-            // wired to requestDelete()); nothing is removed from the list, and
-            // therefore nothing should visually dismiss, until the user confirms
-            // in the dialog that follows.
-            false
-        },
-    )
+    // A swipe only requests confirmation (see onDelete, wired to requestDelete());
+    // nothing is removed from the list until the user confirms in the dialog that
+    // follows, and the box snaps back to settled on its own after onDismiss fires.
     SwipeToDismissBox(
-        state = dismissState,
+        state = rememberSwipeToDismissBoxState(),
         enableDismissFromStartToEnd = false,
+        onDismiss = { onDelete() },
         backgroundContent = {
             Box(
                 modifier = Modifier

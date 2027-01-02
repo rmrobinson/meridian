@@ -2,7 +2,6 @@ import com.google.protobuf.gradle.proto
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
@@ -11,7 +10,9 @@ plugins {
 
 android {
     namespace = "ca.rmrobinson.meridian"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "ca.rmrobinson.meridian"
@@ -38,10 +39,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 }
 
@@ -114,6 +111,7 @@ dependencies {
     // gRPC + Protobuf
     implementation(libs.grpc.kotlin.stub)
     implementation(libs.grpc.android)
+    implementation(libs.grpc.stub)
     implementation(libs.grpc.okhttp)
     implementation(libs.grpc.protobuf.lite)
     implementation(libs.protobuf.javalite)
