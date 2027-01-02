@@ -422,7 +422,7 @@ private fun EventCard(
     onMarkComplete: () -> Unit,
 ) {
     val familyColor: Color = family?.toColor(darkTheme) ?: MaterialTheme.colorScheme.primary
-    val isUnsynced = event.syncState != SyncState.SYNCED
+    val isNotSynced = event.syncState != SyncState.SYNCED
 
     Card(
         modifier = Modifier
@@ -469,6 +469,16 @@ private fun EventCard(
                         maxLines = 2,
                     )
                 }
+                if (event.syncState == SyncState.REJECTED) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Rejected by server" +
+                            (event.syncError?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                    )
+                }
                 if (showMarkComplete && event.type == "span" && event.endDate == null) {
                     Spacer(Modifier.height(8.dp))
                     TextButton(
@@ -487,14 +497,18 @@ private fun EventCard(
                         color = familyColor,
                     )
                 }
-                // Unsynced dot — shown only when not yet confirmed by server
-                if (isUnsynced) {
+                // Unsynced dot — shown only when not yet confirmed by server, in the error
+                // colour for a rejected event so it reads differently from a merely-pending one.
+                if (isNotSynced) {
                     Spacer(Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiary),
+                            .background(
+                                if (event.syncState == SyncState.REJECTED) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.tertiary,
+                            ),
                     )
                 }
             }

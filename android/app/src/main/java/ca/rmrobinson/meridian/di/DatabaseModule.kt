@@ -5,6 +5,7 @@ import androidx.room.Room
 import ca.rmrobinson.meridian.data.local.EventDao
 import ca.rmrobinson.meridian.data.local.HcEventLinkDao
 import ca.rmrobinson.meridian.data.local.LineFamilyDao
+import ca.rmrobinson.meridian.data.local.MIGRATION_3_4
 import ca.rmrobinson.meridian.data.local.MeridianDatabase
 import dagger.Module
 import dagger.Provides
@@ -21,7 +22,12 @@ object DatabaseModule {
     @Singleton
     fun provideMeridianDatabase(@ApplicationContext context: Context): MeridianDatabase =
         Room.databaseBuilder(context, MeridianDatabase::class.java, "meridian.db")
-            .fallbackToDestructiveMigration()
+            // Versions 1 and 2 predate this file's migrations and were always wiped on
+            // upgrade; only those old versions still fall back to a destructive migration.
+            // From version 3 onward a missed migration fails loudly instead of silently
+            // wiping data.
+            .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2)
+            .addMigrations(MIGRATION_3_4)
             .build()
 
     @Provides

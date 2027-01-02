@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ca.rmrobinson.meridian.data.EventRepository
 import ca.rmrobinson.meridian.data.local.EventEntity
+import ca.rmrobinson.meridian.data.local.isUnsynced
+import ca.rmrobinson.meridian.data.toCreateRequest
+import ca.rmrobinson.meridian.data.toLocalEntity
 import ca.rmrobinson.meridian.data.toUpdateRequest
 import ca.rmrobinson.meridian.data.visibilityFromString
-import ca.rmrobinson.meridian.domain.usecase.SyncEventsUseCase
 import ca.rmrobinson.meridian.domain.usecase.UpdateEventUseCase
 import ca.rmrobinson.meridian.util.climbError
 import android.util.Log
@@ -18,9 +20,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import meridian.v1.ClimbingType
+import meridian.v1.CreateEventRequest
 import meridian.v1.FilmTVType
 import meridian.v1.FitnessActivity
 import meridian.v1.FitnessMetadata
+import meridian.v1.UpdateEventRequest
 import meridian.v1.Visibility
 import org.json.JSONObject
 import java.time.LocalDate
@@ -32,7 +36,6 @@ import javax.inject.Inject
 class EditEventViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: EventRepository,
-    private val syncEventsUseCase: SyncEventsUseCase,
     private val updateEventUseCase: UpdateEventUseCase,
 ) : ViewModel() {
 
@@ -119,10 +122,18 @@ class EditEventViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // Sync first so the form is always populated with server-enriched data
-            // (e.g. book author, TMDB year/director). Failure is non-fatal — we fall
+            // Pull server data first so the form is always populated with server-enriched
+            // data (e.g. book author, TMDB year/director). Failure is non-fatal — we fall
             // back to whatever is in Room.
-            try { syncEventsUseCase() } catch (e: Exception) {
+            //
+            // Deliberately doesn't run the LOCAL_ONLY/PENDING_UPDATE retry queues here (unlike
+            // SyncEventsUseCase's usual full cycle): retrying a LOCAL_ONLY event while this
+            // screen is open could promote it to a new server id out from under the user,
+            // before they've even seen the form, making eventId below resolve to nothing.
+            try {
+                repository.syncLineFamilies()
+                repository.syncEvents()
+            } catch (e: Exception) {
                 Log.w(TAG, "sync before edit failed, using cached entity", e)
             }
 
@@ -455,145 +466,324 @@ private class FitnessParseContext {
             return
         }
 
+        val fitness = FitnessEdits(
+            distanceKm = fitnessDistanceKm,
+            elevationGainM = fitnessElevationGainM,
+            avgHeartRate = fitnessAvgHeartRate,
+            avgPaceMinKm = fitnessAvgPaceMinKm,
+            avgSpeedKmh = fitnessAvgSpeedKmh,
+            verticalDropM = fitnessVerticalDropM,
+            runs = fitnessRuns,
+            maxDepthM = fitnessMaxDepthM,
+            avgDepthM = fitnessAvgDepthM,
+            holes = fitnessHoles,
+            score = fitnessScore,
+        )
+
         _uiState.update { it.copy(isSubmitting = true, error = null) }
         viewModelScope.launch {
             try {
-                // Base: full round-trip request preserving all unedited fields (including metadata
-                // passthrough fields like coverImageUrl, tmdbId, etc.)
-                val builder = entity.toUpdateRequest().toBuilder()
-
-                // Common overrides
-                builder.setVisibility(state.visibility)
-                builder.setTitle(state.title.trim())
-                if (state.description.isBlank()) builder.clearDescription()
-                else builder.setDescription(state.description.trim())
-
-                // Dates — clear all, then set only the fields that were in use
-                builder.clearDate().clearStartDate().clearEndDate()
-                if (entity.date != null) {
-                    // Point event using the proto 'date' field
-                    state.date?.let { builder.setDate(it.toString()) }
+                // An event the server has never seen (LOCAL_ONLY or REJECTED) must go through
+                // CreateEvent, not UpdateEvent — the backend doesn't know a local id.
+                if (entity.syncState.isUnsynced()) {
+                    // Base: full round-trip request preserving all unedited fields (including
+                    // metadata passthrough fields like coverImageUrl, tmdbId, etc.)
+                    val builder = entity.toCreateRequest().toBuilder()
+                    applyEdits(builder, entity, state, yearInt, seasonInt, seasonsWatchedInt, fitness)
+                    val editedLocal = builder.build()
+                        .toLocalEntity(entity.id, System.currentTimeMillis())
+                        .copy(createdAt = entity.createdAt, syncError = null)
+                    // Save the edits locally immediately, then attempt to push them — on a
+                    // permanent rejection this keeps the edits and shows the new reason,
+                    // instead of reverting to the pre-edit content.
+                    repository.saveLocal(editedLocal)
+                    repository.pushLocalOnly(editedLocal)
                 } else {
-                    // Span or point event using 'start_date'
-                    state.startDate?.let { builder.setStartDate(it.toString()) }
-                    state.endDate?.let { builder.setEndDate(it.toString()) }
+                    // Base: full round-trip request preserving all unedited fields (including
+                    // metadata passthrough fields like coverImageUrl, tmdbId, etc.)
+                    val builder = entity.toUpdateRequest().toBuilder()
+                    applyEdits(builder, entity, state, yearInt, seasonInt, seasonsWatchedInt, fitness)
+                    updateEventUseCase(builder.build())
                 }
-
-                // Metadata: patch only the editable fields, preserving passthrough fields
-                // from the base request (e.g. author, coverImageUrl, tmdbId, posterUrl, tail#…)
-                when (state.metadataType) {
-                    "book" -> {
-                        val updated = builder.bookMetadata.toBuilder()
-                            .setIsbn(state.isbn.trim())
-                            .setRating(state.rating)
-                            .setReview(state.review.trim())
-                            .build()
-                        builder.setBookMetadata(updated)
-                    }
-                    "film_tv" -> {
-                        val filmTvType = when (state.filmTvSubtype) {
-                            "FILM_TV_TYPE_MOVIE" -> FilmTVType.FILM_TV_TYPE_MOVIE
-                            "FILM_TV_TYPE_TV"    -> FilmTVType.FILM_TV_TYPE_TV
-                            else                 -> FilmTVType.FILM_TV_TYPE_UNSPECIFIED
-                        }
-                        val metaBuilder = builder.filmTvMetadata.toBuilder()
-                            .setRating(state.rating)
-                            .setReview(state.review.trim())
-                            .setYear(yearInt ?: 0)
-                        when (filmTvType) {
-                            FilmTVType.FILM_TV_TYPE_MOVIE -> {
-                                if (state.director.isNotBlank()) metaBuilder.setDirector(state.director.trim())
-                                else metaBuilder.clearDirector()
-                            }
-                            FilmTVType.FILM_TV_TYPE_TV -> {
-                                if (state.network.isNotBlank()) metaBuilder.setNetwork(state.network.trim())
-                                else metaBuilder.clearNetwork()
-                                if (seasonInt != null) metaBuilder.setSeason(seasonInt)
-                                else metaBuilder.clearSeason()
-                                if (seasonsWatchedInt != null) metaBuilder.setSeasonsWatched(seasonsWatchedInt)
-                                else metaBuilder.clearSeasonsWatched()
-                            }
-                            else -> Unit
-                        }
-                        builder.setFilmTvMetadata(metaBuilder.build())
-                    }
-                    "concert" -> {
-                        val openingActsList = state.openingActs.split(",")
-                            .map { it.trim() }
-                            .filter { it.isNotEmpty() }
-                        // Preserve any existing lat/lng on the venue (e.g. from a future
-                        // geocoding enrichment) — the edit screen only exposes the label.
-                        val updatedVenue = builder.concertMetadata.venue.toBuilder()
-                            .setLabel(state.venueLabel.trim())
-                            .build()
-                        val updated = builder.concertMetadata.toBuilder()
-                            .setMainAct(state.title.trim())
-                            .clearOpeningActs()
-                            .addAllOpeningActs(openingActsList)
-                            .setVenue(updatedVenue)
-                            .setPlaylistUrl(state.playlistUrl.trim())
-                            .build()
-                        builder.setConcertMetadata(updated)
-                    }
-                    "flight" -> {
-                        val metaBuilder = builder.flightMetadata.toBuilder()
-                            .setAirline(state.airline.trim())
-                            .setFlightNumber(state.flightNumber.trim())
-                            .setOriginIata(state.originIata.trim())
-                            .setDestinationIata(state.destinationIata.trim())
-                            .setBookingCode(state.bookingCode.trim())
-                        if (state.scheduledDeparture == null) metaBuilder.clearScheduledDeparture()
-                        else metaBuilder.setScheduledDeparture(state.scheduledDeparture.format(TIME_FORMATTER))
-                        if (state.actualDeparture == null) metaBuilder.clearActualDeparture()
-                        else metaBuilder.setActualDeparture(state.actualDeparture.format(TIME_FORMATTER))
-                        if (state.actualArrival == null) metaBuilder.clearActualArrival()
-                        else metaBuilder.setActualArrival(state.actualArrival.format(TIME_FORMATTER))
-                        builder.setFlightMetadata(metaBuilder.build())
-                    }
-                    "fitness" -> {
-                        val updated = builder.fitnessMetadata.toBuilder()
-                            .setDuration(state.duration.trim())
-                            .setGarminActivityUrl(state.garminUrl.trim())
-                            .setBike(state.bike.trim())
-                            .setTrailName(state.trailName.trim())
-                            .setAlltrailsUrl(state.alltrailsUrl.trim())
-                            .setResort(state.resort.trim())
-                            .setDiveSite(state.diveSite.trim())
-                            .setClimbingType(state.climbingType)
-                            .setRouteName(state.routeName.trim())
-                            .setProblemName(state.problemName.trim())
-                            .setGrade(state.grade.trim())
-                            .setCourseName(state.courseName.trim())
-                            .setOpponent(state.opponent.trim())
-                            .setResult(state.result.trim())
-                            // clear all optional numerics then conditionally restore
-                            .clearDistanceKm().clearElevationGainM().clearAvgHeartRate()
-                            .clearAvgPaceMinKm().clearAvgSpeedKmh()
-                            .clearVerticalDropM().clearRuns()
-                            .clearMaxDepthM().clearAvgDepthM()
-                            .clearHoles().clearScore()
-                            .also { b -> fitnessDistanceKm?.let { b.setDistanceKm(it) } }
-                            .also { b -> fitnessElevationGainM?.let { b.setElevationGainM(it) } }
-                            .also { b -> fitnessAvgHeartRate?.let { b.setAvgHeartRate(it) } }
-                            .also { b -> fitnessAvgPaceMinKm?.let { b.setAvgPaceMinKm(it) } }
-                            .also { b -> fitnessAvgSpeedKmh?.let { b.setAvgSpeedKmh(it) } }
-                            .also { b -> fitnessVerticalDropM?.let { b.setVerticalDropM(it) } }
-                            .also { b -> fitnessRuns?.let { b.setRuns(it) } }
-                            .also { b -> fitnessMaxDepthM?.let { b.setMaxDepthM(it) } }
-                            .also { b -> fitnessAvgDepthM?.let { b.setAvgDepthM(it) } }
-                            .also { b -> fitnessHoles?.let { b.setHoles(it) } }
-                            .also { b -> fitnessScore?.let { b.setScore(it) } }
-                            .build()
-                        builder.setFitnessMetadata(updated)
-                    }
-                }
-
-                updateEventUseCase(builder.build())
                 _uiState.update { it.copy(isSubmitting = false, isSuccess = true) }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isSubmitting = false, error = e.message ?: "Update failed")
                 }
+            }
+        }
+    }
+
+    private data class FitnessEdits(
+        val distanceKm: Double?,
+        val elevationGainM: Int?,
+        val avgHeartRate: Int?,
+        val avgPaceMinKm: Double?,
+        val avgSpeedKmh: Double?,
+        val verticalDropM: Int?,
+        val runs: Int?,
+        val maxDepthM: Double?,
+        val avgDepthM: Double?,
+        val holes: Int?,
+        val score: Int?,
+    )
+
+    // ---------------------------------------------------------------------------
+    // applyEdits — one per request builder type. Bodies are structurally identical
+    // (patch only the user-editable fields, preserving passthrough fields already on
+    // the builder); the receiver types differ because proto builders are final.
+    // ---------------------------------------------------------------------------
+
+    private fun applyEdits(
+        builder: UpdateEventRequest.Builder,
+        entity: EventEntity,
+        state: UiState,
+        yearInt: Int?,
+        seasonInt: Int?,
+        seasonsWatchedInt: Int?,
+        fitness: FitnessEdits,
+    ) {
+        builder.setVisibility(state.visibility)
+        builder.setTitle(state.title.trim())
+        if (state.description.isBlank()) builder.clearDescription()
+        else builder.setDescription(state.description.trim())
+
+        builder.clearDate().clearStartDate().clearEndDate()
+        if (entity.date != null) {
+            state.date?.let { builder.setDate(it.toString()) }
+        } else {
+            state.startDate?.let { builder.setStartDate(it.toString()) }
+            state.endDate?.let { builder.setEndDate(it.toString()) }
+        }
+
+        when (state.metadataType) {
+            "book" -> {
+                val updated = builder.bookMetadata.toBuilder()
+                    .setIsbn(state.isbn.trim())
+                    .setRating(state.rating)
+                    .setReview(state.review.trim())
+                    .build()
+                builder.setBookMetadata(updated)
+            }
+            "film_tv" -> {
+                val filmTvType = when (state.filmTvSubtype) {
+                    "FILM_TV_TYPE_MOVIE" -> FilmTVType.FILM_TV_TYPE_MOVIE
+                    "FILM_TV_TYPE_TV"    -> FilmTVType.FILM_TV_TYPE_TV
+                    else                 -> FilmTVType.FILM_TV_TYPE_UNSPECIFIED
+                }
+                val metaBuilder = builder.filmTvMetadata.toBuilder()
+                    .setRating(state.rating)
+                    .setReview(state.review.trim())
+                    .setYear(yearInt ?: 0)
+                when (filmTvType) {
+                    FilmTVType.FILM_TV_TYPE_MOVIE -> {
+                        if (state.director.isNotBlank()) metaBuilder.setDirector(state.director.trim())
+                        else metaBuilder.clearDirector()
+                    }
+                    FilmTVType.FILM_TV_TYPE_TV -> {
+                        if (state.network.isNotBlank()) metaBuilder.setNetwork(state.network.trim())
+                        else metaBuilder.clearNetwork()
+                        if (seasonInt != null) metaBuilder.setSeason(seasonInt)
+                        else metaBuilder.clearSeason()
+                        if (seasonsWatchedInt != null) metaBuilder.setSeasonsWatched(seasonsWatchedInt)
+                        else metaBuilder.clearSeasonsWatched()
+                    }
+                    else -> Unit
+                }
+                builder.setFilmTvMetadata(metaBuilder.build())
+            }
+            "concert" -> {
+                val openingActsList = state.openingActs.split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                val updatedVenue = builder.concertMetadata.venue.toBuilder()
+                    .setLabel(state.venueLabel.trim())
+                    .build()
+                val updated = builder.concertMetadata.toBuilder()
+                    .setMainAct(state.title.trim())
+                    .clearOpeningActs()
+                    .addAllOpeningActs(openingActsList)
+                    .setVenue(updatedVenue)
+                    .setPlaylistUrl(state.playlistUrl.trim())
+                    .build()
+                builder.setConcertMetadata(updated)
+            }
+            "flight" -> {
+                val metaBuilder = builder.flightMetadata.toBuilder()
+                    .setAirline(state.airline.trim())
+                    .setFlightNumber(state.flightNumber.trim())
+                    .setOriginIata(state.originIata.trim())
+                    .setDestinationIata(state.destinationIata.trim())
+                    .setBookingCode(state.bookingCode.trim())
+                if (state.scheduledDeparture == null) metaBuilder.clearScheduledDeparture()
+                else metaBuilder.setScheduledDeparture(state.scheduledDeparture.format(TIME_FORMATTER))
+                if (state.actualDeparture == null) metaBuilder.clearActualDeparture()
+                else metaBuilder.setActualDeparture(state.actualDeparture.format(TIME_FORMATTER))
+                if (state.actualArrival == null) metaBuilder.clearActualArrival()
+                else metaBuilder.setActualArrival(state.actualArrival.format(TIME_FORMATTER))
+                builder.setFlightMetadata(metaBuilder.build())
+            }
+            "fitness" -> {
+                val updated = builder.fitnessMetadata.toBuilder()
+                    .setDuration(state.duration.trim())
+                    .setGarminActivityUrl(state.garminUrl.trim())
+                    .setBike(state.bike.trim())
+                    .setTrailName(state.trailName.trim())
+                    .setAlltrailsUrl(state.alltrailsUrl.trim())
+                    .setResort(state.resort.trim())
+                    .setDiveSite(state.diveSite.trim())
+                    .setClimbingType(state.climbingType)
+                    .setRouteName(state.routeName.trim())
+                    .setProblemName(state.problemName.trim())
+                    .setGrade(state.grade.trim())
+                    .setCourseName(state.courseName.trim())
+                    .setOpponent(state.opponent.trim())
+                    .setResult(state.result.trim())
+                    .clearDistanceKm().clearElevationGainM().clearAvgHeartRate()
+                    .clearAvgPaceMinKm().clearAvgSpeedKmh()
+                    .clearVerticalDropM().clearRuns()
+                    .clearMaxDepthM().clearAvgDepthM()
+                    .clearHoles().clearScore()
+                    .also { b -> fitness.distanceKm?.let { b.setDistanceKm(it) } }
+                    .also { b -> fitness.elevationGainM?.let { b.setElevationGainM(it) } }
+                    .also { b -> fitness.avgHeartRate?.let { b.setAvgHeartRate(it) } }
+                    .also { b -> fitness.avgPaceMinKm?.let { b.setAvgPaceMinKm(it) } }
+                    .also { b -> fitness.avgSpeedKmh?.let { b.setAvgSpeedKmh(it) } }
+                    .also { b -> fitness.verticalDropM?.let { b.setVerticalDropM(it) } }
+                    .also { b -> fitness.runs?.let { b.setRuns(it) } }
+                    .also { b -> fitness.maxDepthM?.let { b.setMaxDepthM(it) } }
+                    .also { b -> fitness.avgDepthM?.let { b.setAvgDepthM(it) } }
+                    .also { b -> fitness.holes?.let { b.setHoles(it) } }
+                    .also { b -> fitness.score?.let { b.setScore(it) } }
+                    .build()
+                builder.setFitnessMetadata(updated)
+            }
+        }
+    }
+
+    private fun applyEdits(
+        builder: CreateEventRequest.Builder,
+        entity: EventEntity,
+        state: UiState,
+        yearInt: Int?,
+        seasonInt: Int?,
+        seasonsWatchedInt: Int?,
+        fitness: FitnessEdits,
+    ) {
+        builder.setVisibility(state.visibility)
+        builder.setTitle(state.title.trim())
+        if (state.description.isBlank()) builder.clearDescription()
+        else builder.setDescription(state.description.trim())
+
+        builder.clearDate().clearStartDate().clearEndDate()
+        if (entity.date != null) {
+            state.date?.let { builder.setDate(it.toString()) }
+        } else {
+            state.startDate?.let { builder.setStartDate(it.toString()) }
+            state.endDate?.let { builder.setEndDate(it.toString()) }
+        }
+
+        when (state.metadataType) {
+            "book" -> {
+                val updated = builder.bookMetadata.toBuilder()
+                    .setIsbn(state.isbn.trim())
+                    .setRating(state.rating)
+                    .setReview(state.review.trim())
+                    .build()
+                builder.setBookMetadata(updated)
+            }
+            "film_tv" -> {
+                val filmTvType = when (state.filmTvSubtype) {
+                    "FILM_TV_TYPE_MOVIE" -> FilmTVType.FILM_TV_TYPE_MOVIE
+                    "FILM_TV_TYPE_TV"    -> FilmTVType.FILM_TV_TYPE_TV
+                    else                 -> FilmTVType.FILM_TV_TYPE_UNSPECIFIED
+                }
+                val metaBuilder = builder.filmTvMetadata.toBuilder()
+                    .setRating(state.rating)
+                    .setReview(state.review.trim())
+                    .setYear(yearInt ?: 0)
+                when (filmTvType) {
+                    FilmTVType.FILM_TV_TYPE_MOVIE -> {
+                        if (state.director.isNotBlank()) metaBuilder.setDirector(state.director.trim())
+                        else metaBuilder.clearDirector()
+                    }
+                    FilmTVType.FILM_TV_TYPE_TV -> {
+                        if (state.network.isNotBlank()) metaBuilder.setNetwork(state.network.trim())
+                        else metaBuilder.clearNetwork()
+                        if (seasonInt != null) metaBuilder.setSeason(seasonInt)
+                        else metaBuilder.clearSeason()
+                        if (seasonsWatchedInt != null) metaBuilder.setSeasonsWatched(seasonsWatchedInt)
+                        else metaBuilder.clearSeasonsWatched()
+                    }
+                    else -> Unit
+                }
+                builder.setFilmTvMetadata(metaBuilder.build())
+            }
+            "concert" -> {
+                val openingActsList = state.openingActs.split(",")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                val updatedVenue = builder.concertMetadata.venue.toBuilder()
+                    .setLabel(state.venueLabel.trim())
+                    .build()
+                val updated = builder.concertMetadata.toBuilder()
+                    .setMainAct(state.title.trim())
+                    .clearOpeningActs()
+                    .addAllOpeningActs(openingActsList)
+                    .setVenue(updatedVenue)
+                    .setPlaylistUrl(state.playlistUrl.trim())
+                    .build()
+                builder.setConcertMetadata(updated)
+            }
+            "flight" -> {
+                val metaBuilder = builder.flightMetadata.toBuilder()
+                    .setAirline(state.airline.trim())
+                    .setFlightNumber(state.flightNumber.trim())
+                    .setOriginIata(state.originIata.trim())
+                    .setDestinationIata(state.destinationIata.trim())
+                    .setBookingCode(state.bookingCode.trim())
+                if (state.scheduledDeparture == null) metaBuilder.clearScheduledDeparture()
+                else metaBuilder.setScheduledDeparture(state.scheduledDeparture.format(TIME_FORMATTER))
+                if (state.actualDeparture == null) metaBuilder.clearActualDeparture()
+                else metaBuilder.setActualDeparture(state.actualDeparture.format(TIME_FORMATTER))
+                if (state.actualArrival == null) metaBuilder.clearActualArrival()
+                else metaBuilder.setActualArrival(state.actualArrival.format(TIME_FORMATTER))
+                builder.setFlightMetadata(metaBuilder.build())
+            }
+            "fitness" -> {
+                val updated = builder.fitnessMetadata.toBuilder()
+                    .setDuration(state.duration.trim())
+                    .setGarminActivityUrl(state.garminUrl.trim())
+                    .setBike(state.bike.trim())
+                    .setTrailName(state.trailName.trim())
+                    .setAlltrailsUrl(state.alltrailsUrl.trim())
+                    .setResort(state.resort.trim())
+                    .setDiveSite(state.diveSite.trim())
+                    .setClimbingType(state.climbingType)
+                    .setRouteName(state.routeName.trim())
+                    .setProblemName(state.problemName.trim())
+                    .setGrade(state.grade.trim())
+                    .setCourseName(state.courseName.trim())
+                    .setOpponent(state.opponent.trim())
+                    .setResult(state.result.trim())
+                    .clearDistanceKm().clearElevationGainM().clearAvgHeartRate()
+                    .clearAvgPaceMinKm().clearAvgSpeedKmh()
+                    .clearVerticalDropM().clearRuns()
+                    .clearMaxDepthM().clearAvgDepthM()
+                    .clearHoles().clearScore()
+                    .also { b -> fitness.distanceKm?.let { b.setDistanceKm(it) } }
+                    .also { b -> fitness.elevationGainM?.let { b.setElevationGainM(it) } }
+                    .also { b -> fitness.avgHeartRate?.let { b.setAvgHeartRate(it) } }
+                    .also { b -> fitness.avgPaceMinKm?.let { b.setAvgPaceMinKm(it) } }
+                    .also { b -> fitness.avgSpeedKmh?.let { b.setAvgSpeedKmh(it) } }
+                    .also { b -> fitness.verticalDropM?.let { b.setVerticalDropM(it) } }
+                    .also { b -> fitness.runs?.let { b.setRuns(it) } }
+                    .also { b -> fitness.maxDepthM?.let { b.setMaxDepthM(it) } }
+                    .also { b -> fitness.avgDepthM?.let { b.setAvgDepthM(it) } }
+                    .also { b -> fitness.holes?.let { b.setHoles(it) } }
+                    .also { b -> fitness.score?.let { b.setScore(it) } }
+                    .build()
+                builder.setFitnessMetadata(updated)
             }
         }
     }

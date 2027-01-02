@@ -11,8 +11,9 @@ import ca.rmrobinson.meridian.data.local.HcLinkStatus
 import ca.rmrobinson.meridian.data.local.LineFamilyDao
 import ca.rmrobinson.meridian.data.local.LineFamilyEntity
 import ca.rmrobinson.meridian.data.local.SyncState
+import ca.rmrobinson.meridian.data.local.isUnsynced
 import ca.rmrobinson.meridian.data.remote.EventRemoteSource
-import io.grpc.Status
+import ca.rmrobinson.meridian.util.isPermanentRejection
 import io.grpc.StatusException
 import kotlinx.coroutines.flow.Flow
 import meridian.v1.CreateEventRequest
@@ -102,31 +103,51 @@ class EventRepository @Inject constructor(
     // --- Retry queue ---
 
     /**
-     * Attempts to push all LOCAL_ONLY events to the server.
-     * On success for each event: saves the server entity, then deletes the local placeholder.
-     * Failures are swallowed per-event so a single failure doesn't block the rest.
+     * Sends a single LOCAL_ONLY or REJECTED event's current field values to the server via
+     * CreateEvent. On success, upserts the server entity (SYNCED) and deletes [entity]'s local
+     * row, and returns the server entity. On failure, persists [entity] as REJECTED with the
+     * error text (permanent errors: INVALID_ARGUMENT, NOT_FOUND) or as LOCAL_ONLY (transient
+     * errors, retried on the next sync), preserving whatever edits [entity] carries, then
+     * rethrows so the caller can surface the failure.
+     */
+    suspend fun pushLocalOnly(entity: EventEntity): EventEntity {
+        // Only a failure of the RPC itself falls back to REJECTED/LOCAL_ONLY; once the server
+        // has accepted the event, a failure writing the result locally must not be mistaken for
+        // a rejection and re-persist the stale placeholder as LOCAL_ONLY.
+        val serverEntity = try {
+            createEventRemote(entity.toCreateRequest())
+                ?: throw IllegalStateException("Server returned an empty CreateEvent response; will retry on next sync")
+        } catch (e: Exception) {
+            val now = System.currentTimeMillis()
+            if (e is StatusException && e.isPermanentRejection()) {
+                eventDao.upsert(entity.copy(syncState = SyncState.REJECTED, syncError = e.status.description, updatedAt = now))
+            } else {
+                eventDao.upsert(entity.copy(syncState = SyncState.LOCAL_ONLY, syncError = null, updatedAt = now))
+            }
+            throw e
+        }
+        // Write the server entity before deleting the placeholder so a Room failure
+        // can't leave the user with no record.
+        eventDao.upsert(serverEntity)
+        eventDao.deleteById(entity.id)
+        return serverEntity
+    }
+
+    /**
+     * Attempts to push all LOCAL_ONLY events to the server via [pushLocalOnly].
+     * Failures are swallowed per-event (state is already persisted by [pushLocalOnly]) so a
+     * single failure doesn't block the rest. REJECTED events are never retried automatically —
+     * [eventDao.getLocalOnly] only returns rows still in LOCAL_ONLY state.
      */
     suspend fun retryLocalOnly() {
         val localOnly = eventDao.getLocalOnly()
         Log.d(TAG, "retryLocalOnly: ${localOnly.size} LOCAL_ONLY events to retry")
         for (entity in localOnly) {
             try {
-                val serverEntity = createEventRemote(entity.toCreateRequest()) ?: continue
-                // Write the server entity before deleting the placeholder so a Room failure
-                // can't leave the user with no record.
-                eventDao.upsert(serverEntity)
-                eventDao.deleteById(entity.id)
+                val serverEntity = pushLocalOnly(entity)
                 Log.d(TAG, "retryLocalOnly: promoted localId=${entity.id} to serverId=${serverEntity.id}")
-            } catch (e: StatusException) {
-                val code = e.status.code
-                if (code == Status.Code.INVALID_ARGUMENT || code == Status.Code.NOT_FOUND) {
-                    Log.w(TAG, "retryLocalOnly: permanent error for localId=${entity.id}, discarding", e)
-                    eventDao.deleteById(entity.id)
-                } else {
-                    Log.w(TAG, "retryLocalOnly: transient error for localId=${entity.id}, will retry on next sync", e)
-                }
             } catch (e: Exception) {
-                Log.w(TAG, "retryLocalOnly: failed for localId=${entity.id}, will retry on next sync", e)
+                Log.w(TAG, "retryLocalOnly: failed for localId=${entity.id}, state persisted", e)
             }
         }
     }
@@ -184,7 +205,7 @@ class EventRepository @Inject constructor(
         // an untracked duplicate row once hc_event_links is repointed at the new id.
         val localId = hcEventLinkDao.findByHcId(activity.healthConnectId)
             ?.eventId
-            ?.takeIf { eventDao.getById(it)?.syncState == SyncState.LOCAL_ONLY }
+            ?.takeIf { eventDao.getById(it)?.syncState?.isUnsynced() == true }
             ?: UUID.randomUUID().toString()
 
         // Write LOCAL_ONLY placeholder immediately so dedup in hc_event_links is consistent.
@@ -228,22 +249,19 @@ class EventRepository @Inject constructor(
     }
 
     /**
-     * Merges Health Connect data into an existing fitness event:
-     * patches hc_id, source, and any missing distance/elevation into its metadataJson,
-     * writes PENDING_UPDATE, then sends UpdateEvent gRPC call. On failure the local
-     * PENDING_UPDATE write is kept for [retryPendingUpdates] to pick up later, and this
-     * rethrows so the caller (the HC review screen) can tell the user the merge didn't
-     * go through.
+     * Merges Health Connect data into an existing fitness event: patches hc_id, source, and
+     * any missing distance/elevation into its metadataJson, then sends the event to the server.
+     * The server has never seen a LOCAL_ONLY or REJECTED event, so those go through CreateEvent
+     * (via [pushLocalOnly], which also updates the hc_event_links row to the server's canonical
+     * id once created); anything else is already known server-side and goes through UpdateEvent
+     * as PENDING_UPDATE. On failure the local write is kept for retry later, and this rethrows
+     * so the caller (the HC review screen) can tell the user the merge didn't go through.
      */
     suspend fun mergeHealthConnect(eventId: String, activity: HealthActivity) {
         val entity = eventDao.getById(eventId) ?: return
         val now = System.currentTimeMillis()
-        val patched = entity.copy(
-            metadataJson = patchHcFieldsIntoMetadataJson(entity.metadataJson, activity),
-            syncState = SyncState.PENDING_UPDATE,
-            updatedAt = now,
-        )
-        eventDao.upsert(patched)
+        val patchedJson = patchHcFieldsIntoMetadataJson(entity.metadataJson, activity)
+
         hcEventLinkDao.upsert(
             HcEventLinkEntity(
                 hcId = activity.healthConnectId,
@@ -252,6 +270,34 @@ class EventRepository @Inject constructor(
                 createdAt = now,
             ),
         )
+
+        if (entity.syncState.isUnsynced()) {
+            val patched = entity.copy(metadataJson = patchedJson, updatedAt = now)
+            eventDao.upsert(patched)
+            try {
+                val serverEntity = pushLocalOnly(patched)
+                hcEventLinkDao.upsert(
+                    HcEventLinkEntity(
+                        hcId = activity.healthConnectId,
+                        eventId = serverEntity.id,
+                        status = HcLinkStatus.MERGED,
+                        createdAt = now,
+                    ),
+                )
+                Log.d(TAG, "mergeHealthConnect: promoted eventId=$eventId to serverId=${serverEntity.id}")
+            } catch (e: Exception) {
+                Log.w(TAG, "mergeHealthConnect: gRPC failed for eventId=$eventId, state persisted", e)
+                throw e
+            }
+            return
+        }
+
+        val patched = entity.copy(
+            metadataJson = patchedJson,
+            syncState = SyncState.PENDING_UPDATE,
+            updatedAt = now,
+        )
+        eventDao.upsert(patched)
 
         try {
             val serverEvent = remote.updateEvent(patched.toUpdateRequest()) ?: return
