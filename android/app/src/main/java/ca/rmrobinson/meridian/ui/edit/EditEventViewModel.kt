@@ -9,6 +9,7 @@ import ca.rmrobinson.meridian.data.toUpdateRequest
 import ca.rmrobinson.meridian.data.visibilityFromString
 import ca.rmrobinson.meridian.domain.usecase.SyncEventsUseCase
 import ca.rmrobinson.meridian.domain.usecase.UpdateEventUseCase
+import ca.rmrobinson.meridian.util.climbError
 import android.util.Log
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -395,6 +396,10 @@ private class FitnessParseContext {
         var fitnessHoles: Int? = null
         var fitnessScore: Int? = null
         if (state.metadataType == "fitness") {
+            climbError(state.fitnessActivity, state.climbingType, state.routeName, state.problemName)?.let { error ->
+                _uiState.update { it.copy(error = error) }
+                return
+            }
             val ctx = FitnessParseContext()
             fitnessDistanceKm   = ctx.optDouble(state.distanceKm,    "Distance")
             fitnessElevationGainM = ctx.optInt(state.elevationGainM, "Elevation gain")

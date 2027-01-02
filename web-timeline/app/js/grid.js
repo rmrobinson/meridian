@@ -2,8 +2,12 @@
  * grid.js — Week grid view: WeekMap pre-computation and DOM renderer.
  *
  * Activated when the user selects Year zoom. Renders a rectangular grid
- * where each row is a calendar year (birth year → current year) and each
- * column is an ISO week number. Cells are coloured by the highest-priority
+ * where each row is an ISO week-year (birth → current) and each column is
+ * an ISO week number. An ISO week-year matches the calendar year almost
+ * always, but can differ by one for the first/last few days of December
+ * and January (see isoWeekYear below) — e.g. 1 Jan 2027 is a Friday, so it
+ * falls in week 53 of ISO year 2026, and no "2027" row exists until ISO
+ * week 1 of 2027 starts (Mon 4 Jan 2027). Cells are coloured by the highest-priority
  * active span that week:
  *
  *   1. Travel   — base_color_hsl from the travel family definition

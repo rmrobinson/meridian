@@ -75,7 +75,9 @@ class ConcertEntryViewModel @Inject constructor(
                     .setFamilyId(familyId)
                     .setType(EventType.EVENT_TYPE_POINT)
                     .setTitle(s.mainAct.trim())
-                    .setLabel(s.venueLabel.trim())
+                    // Not .setLabel(venue) — the timeline station falls back to the
+                    // title when label is unset, same as every other family. The
+                    // venue is still shown in the detail card via concertMetadata.venue.
                     .setIcon("mdi:music")
                     .setDate(s.date.toString())
                     // Concerts share the hobbies secondary spine rather than spawning a
