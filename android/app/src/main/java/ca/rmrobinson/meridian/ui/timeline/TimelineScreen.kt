@@ -56,6 +56,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -513,11 +515,19 @@ private fun SwipeableEventCard(
 ) {
     // A swipe only requests confirmation (see onDelete, wired to requestDelete());
     // nothing is removed from the list until the user confirms in the dialog that
-    // follows, and the box snaps back to settled on its own after onDismiss fires.
+    // follows. SwipeToDismissBox does NOT reset its own state after onDismiss fires,
+    // so without the explicit reset() here the box stays "dismissed" and re-fires
+    // onDismiss on the next recomposition (e.g. when the confirm dialog is dismissed),
+    // reopening the confirmation dialog in a loop.
+    val scope = rememberCoroutineScope()
+    val dismissState = rememberSwipeToDismissBoxState()
     SwipeToDismissBox(
-        state = rememberSwipeToDismissBoxState(),
+        state = dismissState,
         enableDismissFromStartToEnd = false,
-        onDismiss = { onDelete() },
+        onDismiss = {
+            onDelete()
+            scope.launch { dismissState.reset() }
+        },
         backgroundContent = {
             Box(
                 modifier = Modifier
